@@ -688,9 +688,20 @@ class WPBR_DB {
 			$sql = preg_replace( '/DEFINER\s*=\s*(?:`[^`]+`|[^\s@]+)\s*@\s*(?:`[^`]+`|[^\s]+)\s+/i', '', $sql );
 		}
 
-		// Handle SERVMASK_PREFIX_ placeholder used in All-in-One WP Migration .wpress database.sql files.
+		// Handle SERVMASK_PREFIX_ placeholder used in All-in-One WP Migration .wpress database.sql files:
+		// rewrite DDL/DML table names (`SERVMASK_PREFIX_posts` -> `wpbrtmp_posts`) AND option/usermeta prefix keys
+		// (`'SERVMASK_PREFIX_user_roles'`, `'SERVMASK_PREFIX_capabilities'`, `'SERVMASK_PREFIX_user_level'`).
 		if ( false !== strpos( $sql, 'SERVMASK_PREFIX_' ) ) {
 			return str_replace( 'SERVMASK_PREFIX_', self::TMP_PREFIX, $sql );
+		}
+
+		// Fallback auto-detection: if $source_prefix matches nothing or is `'SERVMASK_PREFIX_'` on a dump that uses real prefixes,
+		// detect the prefix directly from core WordPress table names in this statement!
+		if ( 'SERVMASK_PREFIX_' === $source_prefix ) {
+			$source_prefix = '';
+		}
+		if ( '' === $source_prefix && preg_match( '/^\s*(?:CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|DROP\s+TABLE(?:\s+IF\s+EXISTS)?|INSERT(?:\s+IGNORE)?\s+INTO)\s+`?([a-zA-Z0-9_]+_)(?:options|posts|postmeta|users|usermeta|terms|term_taxonomy|term_relationships|comments|commentmeta)`?\b/i', $sql, $auto_m ) ) {
+			$source_prefix = $auto_m[1];
 		}
 
 		$quoted_prefix = '' !== $source_prefix ? preg_quote( $source_prefix, '/' ) : '';
@@ -989,9 +1000,10 @@ class WPBR_DB {
 	 * @param string $dest_siteurl   Destination siteurl to enforce after swap.
 	 * @param string $dest_home      Destination home URL to enforce after swap.
 	 * @param array  $preserve_admin Optional initiator admin user array (`login`, `email`, `pass`) to keep/preserve.
+	 * @param array  $manifest       Optional backup manifest (`package.json` / `manifest.json`) for active plugins & theme activation.
 	 * @return true|WP_Error
 	 */
-	public static function finalize_staged_swap( $dest_siteurl, $dest_home, array $preserve_admin = array() ) {
+	public static function finalize_staged_swap( $dest_siteurl, $dest_home, array $preserve_admin = array(), array $manifest = array() ) {
 		global $wpdb;
 
 		$staged = self::get_staged_tables( true );
@@ -1004,8 +1016,8 @@ class WPBR_DB {
 		// Update prefix-dependent option/usermeta keys inside staged tables BEFORE swapping (e.g. `wp_user_roles` -> `custom_user_roles`).
 		self::update_staged_prefix_keys( $dest_prefix );
 
-		// Ensure WP Backup & Restore stays active in the restored `options` table so the post-restore UI remains reachable.
-		self::ensure_plugin_active_in_staged_options( $dest_siteurl, $dest_home );
+		// Ensure WP Backup & Restore stays active AND restore theme/plugin activation from `manifest` (`package.json`) if missing in SQL.
+		self::ensure_plugin_active_in_staged_options( $dest_siteurl, $dest_home, $manifest );
 
 		// Optionally preserve the current destination administrator account if requested, and re-authenticate cleanly after swap.
 		$reauth_user_id = 0;
@@ -1202,12 +1214,13 @@ class WPBR_DB {
 	}
 
 	/**
-	 * Guarantee `siteurl`, `home`, and active plugin status inside the staged options table.
+	 * Guarantee `siteurl`, `home`, restored theme (`template`/`stylesheet`), and `active_plugins` inside the staged options table.
 	 *
 	 * @param string $dest_siteurl Destination WordPress URL.
 	 * @param string $dest_home    Destination Home URL.
+	 * @param array  $manifest     Optional manifest (`active_plugins`, `stylesheet`, `template`).
 	 */
-	private static function ensure_plugin_active_in_staged_options( $dest_siteurl, $dest_home ) {
+	private static function ensure_plugin_active_in_staged_options( $dest_siteurl, $dest_home, array $manifest = array() ) {
 		global $wpdb;
 
 		$options_table = self::TMP_PREFIX . 'options';
@@ -1227,33 +1240,89 @@ class WPBR_DB {
 		}
 
 		$q_options = self::quote_ident( $options_table );
+
+		// Activate restored theme from `.wpress` `package.json` (`WordPress.Stylesheet` / `WordPress.Template`) if extracted on disk!
+		$themes_root = WPBR_Util::normalize_path( WP_CONTENT_DIR ) . '/themes';
+		if ( ! empty( $manifest['stylesheet'] ) ) {
+			$sheet = basename( str_replace( '\\', '/', (string) $manifest['stylesheet'] ) );
+			$tmpl  = ! empty( $manifest['template'] ) ? basename( str_replace( '\\', '/', (string) $manifest['template'] ) ) : $sheet;
+			if ( '' !== $sheet && is_dir( $themes_root . '/' . $sheet ) ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+				$has_sheet_row = $wpdb->get_var( "SELECT `option_name` FROM {$q_options} WHERE `option_name` = 'stylesheet' LIMIT 1" );
+				if ( null === $has_sheet_row ) {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+					$wpdb->insert( $options_table, array( 'option_name' => 'stylesheet', 'option_value' => $sheet, 'autoload' => 'yes' ) );
+				} else {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+					$wpdb->update( $options_table, array( 'option_value' => $sheet ), array( 'option_name' => 'stylesheet' ) );
+				}
+
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+				$has_tmpl_row = $wpdb->get_var( "SELECT `option_name` FROM {$q_options} WHERE `option_name` = 'template' LIMIT 1" );
+				if ( null === $has_tmpl_row ) {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+					$wpdb->insert( $options_table, array( 'option_name' => 'template', 'option_value' => $tmpl, 'autoload' => 'yes' ) );
+				} else {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+					$wpdb->update( $options_table, array( 'option_value' => $tmpl ), array( 'option_name' => 'template' ) );
+				}
+			}
+		}
+
+		// Ensure all plugins listed in `.wpress` `package.json` `Plugins` (that exist on disk) + WP Backup & Restore are active!
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
 		$raw_active = $wpdb->get_var( "SELECT `option_value` FROM {$q_options} WHERE `option_name` = 'active_plugins' LIMIT 1" );
 		$plugins    = is_string( $raw_active ) ? WPBR_Util::safe_unserialize( $raw_active ) : array();
 		if ( ! is_array( $plugins ) ) {
 			$plugins = array();
 		}
-		if ( ! in_array( WPBR_PLUGIN_BASENAME, $plugins, true ) ) {
-			$plugins[] = WPBR_PLUGIN_BASENAME;
-			sort( $plugins );
-			if ( null === $raw_active ) {
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-				$wpdb->insert(
-					$options_table,
-					array(
-						'option_name'  => 'active_plugins',
-						'option_value' => serialize( array_values( $plugins ) ),
-						'autoload'     => 'yes',
-					)
-				);
-			} else {
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-				$wpdb->update(
-					$options_table,
-					array( 'option_value' => serialize( array_values( $plugins ) ) ),
-					array( 'option_name' => 'active_plugins' )
-				);
+
+		$plugins_root = defined( 'WP_PLUGIN_DIR' ) ? WPBR_Util::normalize_path( WP_PLUGIN_DIR ) : ( WPBR_Util::normalize_path( WP_CONTENT_DIR ) . '/plugins' );
+
+		// Merge plugins from `.wpress` `package.json` `Plugins` array if `active_plugins` in SQL was empty or omitted them.
+		if ( ! empty( $manifest['active_plugins'] ) && is_array( $manifest['active_plugins'] ) ) {
+			foreach ( $manifest['active_plugins'] as $pkg_plugin ) {
+				$pkg_plugin = ltrim( str_replace( '\\', '/', (string) $pkg_plugin ), '/' );
+				// Skip All-in-One WP Migration itself if not installed on destination, only activate plugins whose file exists on disk!
+				if ( '' !== $pkg_plugin && is_file( $plugins_root . '/' . $pkg_plugin ) && ! in_array( $pkg_plugin, $plugins, true ) ) {
+					$plugins[] = $pkg_plugin;
+				}
 			}
+		}
+
+		// Filter out any plugin entries whose main PHP file does not exist on disk so WordPress doesn't silently deactivate plugins or error,
+		// while always keeping WP Backup & Restore active.
+		$valid_plugins = array();
+		foreach ( $plugins as $plg ) {
+			$plg = (string) $plg;
+			if ( WPBR_PLUGIN_BASENAME === $plg || is_file( $plugins_root . '/' . $plg ) ) {
+				$valid_plugins[] = $plg;
+			}
+		}
+		if ( ! in_array( WPBR_PLUGIN_BASENAME, $valid_plugins, true ) ) {
+			$valid_plugins[] = WPBR_PLUGIN_BASENAME;
+		}
+
+		$valid_plugins = array_values( array_unique( $valid_plugins ) );
+		sort( $valid_plugins );
+
+		if ( null === $raw_active ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->insert(
+				$options_table,
+				array(
+					'option_name'  => 'active_plugins',
+					'option_value' => serialize( $valid_plugins ),
+					'autoload'     => 'yes',
+				)
+			);
+		} else {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->update(
+				$options_table,
+				array( 'option_value' => serialize( $valid_plugins ) ),
+				array( 'option_name' => 'active_plugins' )
+			);
 		}
 
 		// Clear stale custom `upload_path` / `upload_url_path` from old host filesystem paths so restored media loads properly!

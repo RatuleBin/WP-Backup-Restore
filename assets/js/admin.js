@@ -539,7 +539,63 @@
 
 		if (!dropzone || !fileInput) return;
 
-		function setSelectedFile(file) {
+		const autoRestoreCb = qs('#wpbr-auto-restore-cb');
+		const uploadLabel = qs('#wpbr-upload-import-label');
+
+		if (autoRestoreCb && uploadLabel) {
+			autoRestoreCb.addEventListener('change', () => {
+				uploadLabel.textContent = autoRestoreCb.checked ? 'Upload & Restore Backup' : 'Upload & Inspect Backup';
+			});
+		}
+
+		async function startUploadAndImport() {
+			if (!state.selectedFile || state.busy) return;
+
+			hideToast();
+			state.busy = true;
+			state.cancelled = false;
+			uploadBtn.disabled = true;
+			qs('#wpbr-import-done-wrap').hidden = true;
+
+			const progressWrap = qs('#wpbr-import-progress-wrap');
+			progressWrap.hidden = false;
+			updateImportProgressUI('upload', 1, sprintf(wpbrData.i18n.uploadingChunk, '0 B', formatBytes(state.selectedFile.size), 0));
+
+			let autoTriggerPreflight = null;
+
+			try {
+				const res = await uploadBackupInChunks(state.selectedFile, false, (pct, sent, total) => {
+					const msg = pct >= 100
+						? wpbrData.i18n.verifyingArchive
+						: sprintf(wpbrData.i18n.uploadingChunk, formatBytes(sent), formatBytes(total), pct);
+					updateImportProgressUI('upload', pct, msg);
+				});
+
+				if (res && res.preflight) {
+					refreshBackupsList();
+					if (autoRestoreCb && autoRestoreCb.checked) {
+						autoTriggerPreflight = res.preflight;
+					} else {
+						progressWrap.hidden = true;
+						openPreflightModal(res.preflight);
+					}
+				} else {
+					progressWrap.hidden = true;
+				}
+			} catch (err) {
+				progressWrap.hidden = true;
+				showToast(err.message || wpbrData.i18n.unexpectedError, 'error', err.code === 'wpbr_job_locked');
+			} finally {
+				state.busy = false;
+				uploadBtn.disabled = !state.selectedFile;
+			}
+
+			if (autoTriggerPreflight) {
+				await runConfirmedRestore(autoTriggerPreflight);
+			}
+		}
+
+		function setSelectedFile(file, autoStart = false) {
 			if (!file) {
 				state.selectedFile = null;
 				fileInput.value = '';
@@ -559,6 +615,11 @@
 			selectedName.textContent = file.name + ' (' + formatBytes(file.size) + ')';
 			selectedPill.hidden = false;
 			uploadBtn.disabled = false;
+
+			// Automatically start upload & restore immediately on file selection/drop when auto-restore is checked!
+			if (autoStart && autoRestoreCb && autoRestoreCb.checked && !state.busy) {
+				startUploadAndImport();
+			}
 		}
 
 		dropzone.addEventListener('click', (e) => {
@@ -575,13 +636,13 @@
 
 		fileInput.addEventListener('change', () => {
 			if (fileInput.files && fileInput.files[0]) {
-				setSelectedFile(fileInput.files[0]);
+				setSelectedFile(fileInput.files[0], true);
 			}
 		});
 
 		clearFileBtn.addEventListener('click', (e) => {
 			e.stopPropagation();
-			setSelectedFile(null);
+			setSelectedFile(null, false);
 		});
 
 		['dragenter', 'dragover'].forEach((evt) => {
@@ -604,45 +665,12 @@
 			if (state.busy) return;
 			const files = e.dataTransfer && e.dataTransfer.files;
 			if (files && files[0]) {
-				setSelectedFile(files[0]);
+				setSelectedFile(files[0], true);
 			}
 		});
 
-		// Browser chunked upload -> preflight modal
-		uploadBtn.addEventListener('click', async () => {
-			if (!state.selectedFile || state.busy) return;
-
-			hideToast();
-			state.busy = true;
-			state.cancelled = false;
-			uploadBtn.disabled = true;
-			qs('#wpbr-import-done-wrap').hidden = true;
-
-			const progressWrap = qs('#wpbr-import-progress-wrap');
-			progressWrap.hidden = false;
-			updateImportProgressUI('upload', 1, sprintf(wpbrData.i18n.uploadingChunk, '0 B', formatBytes(state.selectedFile.size), 0));
-
-			try {
-				const res = await uploadBackupInChunks(state.selectedFile, false, (pct, sent, total) => {
-					const msg = pct >= 100
-						? wpbrData.i18n.verifyingArchive
-						: sprintf(wpbrData.i18n.uploadingChunk, formatBytes(sent), formatBytes(total), pct);
-					updateImportProgressUI('upload', pct, msg);
-				});
-
-				progressWrap.hidden = true;
-				if (res && res.preflight) {
-					refreshBackupsList();
-					openPreflightModal(res.preflight);
-				}
-			} catch (err) {
-				progressWrap.hidden = true;
-				showToast(err.message || wpbrData.i18n.unexpectedError, 'error');
-			} finally {
-				state.busy = false;
-				uploadBtn.disabled = !state.selectedFile;
-			}
-		});
+		// Browser chunked upload button
+		uploadBtn.addEventListener('click', startUploadAndImport);
 
 		// Server path inspect -> preflight modal
 		if (serverImportBtn && serverPathInput) {
@@ -964,6 +992,30 @@
 		}
 
 		// Chunked Upload directly to Backups tab
+		const uploadDoneBanner = qs('#wpbr-backups-upload-done');
+		const uploadDoneText = qs('#wpbr-backups-upload-done-text');
+		const restoreUploadedBtn = qs('#wpbr-backups-restore-uploaded-btn');
+
+		if (restoreUploadedBtn) {
+			restoreUploadedBtn.addEventListener('click', async () => {
+				const filename = restoreUploadedBtn.dataset.filename;
+				if (!filename || state.busy) return;
+				restoreUploadedBtn.disabled = true;
+				hideToast();
+				try {
+					const res = await ajaxPost('wpbr_import_prepare_backup', { filename });
+					if (uploadDoneBanner) uploadDoneBanner.hidden = true;
+					if (res && res.preflight) {
+						openPreflightModal(res.preflight);
+					}
+				} catch (err) {
+					showToast(err.message || wpbrData.i18n.unexpectedError, 'error');
+				} finally {
+					restoreUploadedBtn.disabled = false;
+				}
+			});
+		}
+
 		if (uploadBtn && uploadInput && uploadBox) {
 			uploadBtn.addEventListener('click', () => {
 				if (!state.busy) uploadInput.click();
@@ -975,6 +1027,7 @@
 				if (!file || state.busy) return;
 
 				hideToast();
+				if (uploadDoneBanner) uploadDoneBanner.hidden = true;
 				state.busy = true;
 				state.cancelled = false;
 				uploadBtn.disabled = true;
@@ -985,14 +1038,21 @@
 				const barEl = qs('#wpbr-backups-upload-bar');
 
 				try {
-					await uploadBackupInChunks(file, true, (pct, sent, total) => {
+					const upRes = await uploadBackupInChunks(file, true, (pct, sent, total) => {
 						labelEl.textContent = sprintf(wpbrData.i18n.uploadingChunk, formatBytes(sent), formatBytes(total), pct);
 						pctEl.textContent = pct + '%';
 						barEl.style.width = pct + '%';
 					});
 					uploadBox.hidden = true;
-					showToast(wpbrData.i18n.uploadComplete + ' (' + file.name + ')', 'success');
 					await refreshBackupsList();
+					const savedFilename = (upRes && upRes.backup && upRes.backup.filename) ? upRes.backup.filename : file.name;
+					if (uploadDoneBanner && uploadDoneText && restoreUploadedBtn) {
+						uploadDoneText.textContent = wpbrData.i18n.uploadComplete + ' (' + savedFilename + ')';
+						restoreUploadedBtn.dataset.filename = savedFilename;
+						uploadDoneBanner.hidden = false;
+					} else {
+						showToast(wpbrData.i18n.uploadComplete + ' (' + savedFilename + ')', 'success');
+					}
 				} catch (err) {
 					uploadBox.hidden = true;
 					showToast(err.message || wpbrData.i18n.unexpectedError, 'error');

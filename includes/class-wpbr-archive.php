@@ -494,7 +494,24 @@ class WPBR_Archive {
 
 			$parent = dirname( $dest );
 			if ( ! is_dir( $parent ) && ! wp_mkdir_p( $parent ) ) {
-				continue;
+				$zip->close();
+				return new WP_Error(
+					'wpbr_zip_mkdir_failed',
+					sprintf(
+						/* translators: %s: directory path */
+						__( 'Could not create directory while restoring files: %s (check file permissions).', 'wpbr' ),
+						$parent
+					)
+				);
+			}
+
+			if ( is_file( $dest ) && ! is_writable( $dest ) ) {
+				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod, WordPress.PHP.NoSilencedErrors.Discouraged
+				@chmod( $dest, 0644 );
+				if ( ! is_writable( $dest ) ) {
+					// phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink, WordPress.PHP.NoSilencedErrors.Discouraged
+					@unlink( $dest );
+				}
 			}
 
 			$in = $zip->getStream( $stat['name'] );
@@ -504,20 +521,40 @@ class WPBR_Archive {
 
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 			$out = @fopen( $dest, 'wb' );
-			if ( $out ) {
-				while ( ! feof( $in ) ) {
-					// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread
-					$buf = fread( $in, 65536 );
-					if ( false === $buf ) {
-						break;
-					}
-					// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-					fwrite( $out, $buf );
-				}
+			if ( ! $out ) {
 				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
-				fclose( $out );
-				++$restored_count;
+				fclose( $in );
+				$zip->close();
+				return new WP_Error(
+					'wpbr_zip_write_failed',
+					sprintf(
+						/* translators: %s: file path */
+						__( 'Could not write restored file to disk: %s (check file permissions).', 'wpbr' ),
+						$dest
+					)
+				);
 			}
+
+			while ( ! feof( $in ) ) {
+				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread
+				$buf = fread( $in, 65536 );
+				if ( false === $buf ) {
+					break;
+				}
+				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
+				$written = fwrite( $out, $buf );
+				if ( false === $written ) {
+					// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+					fclose( $out );
+					// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+					fclose( $in );
+					$zip->close();
+					return new WP_Error( 'wpbr_zip_disk_full', __( 'Disk write failed while extracting ZIP archive (disk may be full).', 'wpbr' ) );
+				}
+			}
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+			fclose( $out );
+			++$restored_count;
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 			fclose( $in );
 

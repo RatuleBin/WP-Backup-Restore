@@ -512,7 +512,10 @@ class WPBR_FS {
 		// so active AJAX restore requests never fail mid-flight due to half-overwritten class files.
 		$self_plugin_dir = basename( dirname( WPBR_PLUGIN_FILE ) );
 		if ( $from_wp_content ) {
-			$wp_content_rel = $clean;
+			// Normalize if a `.wpress` entry accidentally includes a leading `wp-content/` prefix.
+			$wp_content_rel = WPBR_Util::starts_with( $clean, 'wp-content/' )
+				? substr( $clean, strlen( 'wp-content/' ) )
+				: $clean;
 		} elseif ( WPBR_Util::starts_with( $clean, 'wp-content/' ) ) {
 			$wp_content_rel = substr( $clean, strlen( 'wp-content/' ) );
 		} else {
@@ -530,7 +533,26 @@ class WPBR_FS {
 				return false;
 			}
 
-			$dest = WPBR_Util::normalize_path( WP_CONTENT_DIR ) . '/' . $wp_content_rel;
+			// Do not overwrite host-managed drop-in cache/db loaders (`object-cache.php`, `db.php`, `advanced-cache.php`)
+			// from another server's Redis/Memcached/WPEngine setup, which would fatal-error the destination site!
+			$dropins = array( 'object-cache.php', 'db.php', 'advanced-cache.php', 'sunrise.php' );
+			if ( in_array( strtolower( $wp_content_rel ), $dropins, true ) ) {
+				return false;
+			}
+
+			// Route `plugins/...` and `mu-plugins/...` to `WP_PLUGIN_DIR` / `WPMU_PLUGIN_DIR` when customized,
+			// and route `uploads/...` to the active WordPress uploads basedir!
+			if ( WPBR_Util::starts_with( $wp_content_rel, 'plugins/' ) && defined( 'WP_PLUGIN_DIR' ) ) {
+				$dest = WPBR_Util::normalize_path( WP_PLUGIN_DIR ) . '/' . substr( $wp_content_rel, strlen( 'plugins/' ) );
+			} elseif ( WPBR_Util::starts_with( $wp_content_rel, 'mu-plugins/' ) && defined( 'WPMU_PLUGIN_DIR' ) ) {
+				$dest = WPBR_Util::normalize_path( WPMU_PLUGIN_DIR ) . '/' . substr( $wp_content_rel, strlen( 'mu-plugins/' ) );
+			} elseif ( WPBR_Util::starts_with( $wp_content_rel, 'uploads/' ) && function_exists( 'wp_upload_dir' ) ) {
+				$up_dir = wp_upload_dir( null, false );
+				$base   = ! empty( $up_dir['basedir'] ) ? WPBR_Util::normalize_path( $up_dir['basedir'] ) : ( WPBR_Util::normalize_path( WP_CONTENT_DIR ) . '/uploads' );
+				$dest   = $base . '/' . substr( $wp_content_rel, strlen( 'uploads/' ) );
+			} else {
+				$dest = WPBR_Util::normalize_path( WP_CONTENT_DIR ) . '/' . $wp_content_rel;
+			}
 		} else {
 			$dest = WPBR_Util::normalize_path( ABSPATH ) . '/' . $clean;
 		}

@@ -670,11 +670,20 @@ class WPBR_Importer {
 					WPBR_FS::delete_recursive( $state['work_dir'] );
 				}
 
-				if ( ! empty( $state['sql_entry'] ) && ! empty( WPBR_DB::get_staged_tables( true ) ) ) {
+				if ( ! empty( $state['sql_entry'] ) ) {
+					$staged_all = WPBR_DB::get_staged_tables( true );
+					if ( empty( $staged_all ) ) {
+						self::abort( $job_id, $state );
+						return new WP_Error(
+							'wpbr_empty_staged_db',
+							__( 'Database import produced 0 tables. Please check that database.sql inside the backup archive is valid.', 'wpbr' )
+						);
+					}
 					$preserve_admin = ( ! empty( $state['keep_admin_user'] ) && ! empty( $state['InitiatorUser'] ) && is_array( $state['InitiatorUser'] ) )
 						? $state['InitiatorUser']
 						: array();
-					$swap = WPBR_DB::finalize_staged_swap( $state['dest_site'], $state['dest_home'], $preserve_admin );
+					$manifest_meta  = isset( $state['manifest'] ) && is_array( $state['manifest'] ) ? $state['manifest'] : array();
+					$swap           = WPBR_DB::finalize_staged_swap( $state['dest_site'], $state['dest_home'], $preserve_admin, $manifest_meta );
 					if ( is_wp_error( $swap ) ) {
 						self::abort( $job_id, $state );
 						return $swap;
@@ -695,6 +704,18 @@ class WPBR_Importer {
 					WPBR_FS::delete_recursive( WP_CONTENT_DIR . '/uploads/elementor/css' );
 				}
 
+				// Clear WordPress theme/plugin/object caches so newly extracted themes & plugins appear immediately in wp-admin!
+				if ( function_exists( 'wp_clean_themes_cache' ) ) {
+					wp_clean_themes_cache( true );
+				}
+				if ( function_exists( 'wp_clean_plugins_cache' ) ) {
+					wp_clean_plugins_cache( true );
+				}
+				if ( function_exists( 'opcache_reset' ) ) {
+					// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+					@opcache_reset();
+				}
+
 				if ( function_exists( 'flush_rewrite_rules' ) ) {
 					flush_rewrite_rules( false );
 				}
@@ -702,12 +723,15 @@ class WPBR_Importer {
 					wp_cache_flush();
 				}
 
-				$state['done']     = true;
-				$state['phase']    = 'complete';
-				$state['progress'] = 100;
-				$state['message']  = ! empty( $state['keep_admin_user'] )
-					? __( 'Site restore completed! Your current admin session was preserved and permalinks were refreshed.', 'wpbr' )
-					: __( 'Site restore completed! You may need to sign in with the restored site’s administrator credentials.', 'wpbr' );
+				$restored_files_num = (int) $state['files_restored'];
+				$state['done']      = true;
+				$state['phase']     = 'complete';
+				$state['progress']  = 100;
+				$state['message']   = sprintf(
+					/* translators: %s: number of restored files */
+					__( 'Site restore completed! %s files extracted, theme & plugins activated, and database migrated.', 'wpbr' ),
+					number_format_i18n( $restored_files_num )
+				);
 
 				return self::format_response( $state );
 		}

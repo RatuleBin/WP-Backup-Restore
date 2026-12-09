@@ -594,16 +594,24 @@ class WPBR_Admin {
 								</div>
 							</div>
 
+							<label class="wpbr-check-item wpbr-mt-12">
+								<input type="checkbox" id="wpbr-auto-restore-cb" checked>
+								<span>
+									<strong><?php esc_html_e( 'Automatically restore & activate site immediately after upload', 'wpbr' ); ?></strong>
+									<small><?php esc_html_e( 'Extracts themes, plugins, media, and database right away (just like All-in-One WP Migration) while keeping your admin login active.', 'wpbr' ); ?></small>
+								</span>
+							</label>
+
 							<div class="wpbr-cta-bar">
 								<button type="button" id="wpbr-upload-import-btn" class="wpbr-btn wpbr-btn-primary wpbr-btn-lg" disabled>
 									<span class="dashicons dashicons-upload" aria-hidden="true"></span>
-									<span><?php esc_html_e( 'Upload & Inspect Backup', 'wpbr' ); ?></span>
+									<span id="wpbr-upload-import-label"><?php esc_html_e( 'Upload & Restore Backup', 'wpbr' ); ?></span>
 								</button>
 								<span class="wpbr-cta-note">
 									<?php
 									printf(
 										/* translators: %s: adaptive chunk size */
-										esc_html__( 'Adaptive %s chunks bypass upload_max_filesize & post_max_size.', 'wpbr' ),
+										esc_html__( 'Selecting or dropping a file starts automatically (%s chunks, no size limit).', 'wpbr' ),
 										esc_html( $chunk_human )
 									);
 									?>
@@ -723,6 +731,13 @@ class WPBR_Admin {
 						<div class="wpbr-progress-track">
 							<div class="wpbr-progress-fill" id="wpbr-backups-upload-bar" style="width: 0%"></div>
 						</div>
+					</div>
+
+					<div class="wpbr-complete-actions" id="wpbr-backups-upload-done" hidden>
+						<span id="wpbr-backups-upload-done-text" class="wpbr-muted-sm"></span>
+						<button type="button" id="wpbr-backups-restore-uploaded-btn" class="wpbr-btn wpbr-btn-primary">
+							<?php esc_html_e( 'Restore This Backup Now', 'wpbr' ); ?>
+						</button>
 					</div>
 
 					<div class="wpbr-table-wrap">

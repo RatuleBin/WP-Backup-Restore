@@ -4,7 +4,7 @@ Tags: migration, backup, restore, export, import, move site
 Requires at least: 5.2
 Tested up to: 6.8
 Requires PHP: 7.2
-Stable tag: 1.0.4
+Stable tag: 1.0.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -89,6 +89,12 @@ Exports are created as a standard `.zip` file containing a `manifest.json`, a `d
 The importer also supports **`.wpress`** backups (All-in-One WP Migration format) for easy migration from AIO WP Migration.
 
 == Changelog ==
+
+= 1.0.5 =
+* Added automatic upload + restore workflow on `.wpress` and `.zip` file selection/drop (matching All-in-One WP Migration UX) plus a direct "Restore This Backup Now" action after uploading in the Backups tab.
+* Fixed `.wpress` table-prefix & capability migration: `SERVMASK_PREFIX_` in `database.sql` was previously rewritten to `wpbrtmp_user_roles` / `wpbrtmp_capabilities` and double-updated only when `wp_user_roles` matched; auto-detects both `SERVMASK_PREFIX_` and real table prefixes (`wp_`, custom prefixes) in `.wpress` SQL dumps.
+* Added automatic theme (`stylesheet` / `template`) and plugin (`active_plugins`) activation from `.wpress` `package.json` metadata, plus `wp_clean_themes_cache()`, `wp_clean_plugins_cache()`, and `opcache_reset()` on finalize so restored themes, plugins, and media appear immediately.
+* Fixed `.wpress` 64-bit stream offset tracking (`seek_stream`) and `WP_PLUGIN_DIR` / `WPMU_PLUGIN_DIR` / `wp_upload_dir` destination path routing, and surfaced filesystem permission errors instead of silently skipping files.
 
 = 1.0.4 =
 * Fixed Import & Restore pipeline end-to-end across `.zip` (including single-folder wrapped ZIPs and generic WordPress backups) and `.wpress` backups.
