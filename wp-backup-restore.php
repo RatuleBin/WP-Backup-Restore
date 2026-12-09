@@ -3,7 +3,7 @@
  * Plugin Name:       WP Backup & Restore
  * Plugin URI:        https://example.com/wp-backup-restore
  * Description:       Export, import, backup, and migrate your entire WordPress site — database, media, themes, and plugins — in a single click. No size limits.
- * Version:           1.0.2
+ * Version:           1.0.4
  * Author:            WP Backup & Restore
  * Author URI:        https://example.com
  * License:           GPL-2.0-or-later
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'WPBR_VERSION', '1.0.2' );
+define( 'WPBR_VERSION', '1.0.4' );
 define( 'WPBR_PLUGIN_FILE', __FILE__ );
 define( 'WPBR_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WPBR_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -100,6 +100,9 @@ add_action( 'plugins_loaded', 'wpbr_load' );
  * Activation hook: create backups directory and protect it.
  */
 function wpbr_activate() {
+	if ( ! wpbr_requirements_met() ) {
+		return;
+	}
 	require_once WPBR_PLUGIN_DIR . 'includes/class-wpbr-util.php';
 	require_once WPBR_PLUGIN_DIR . 'includes/class-wpbr-fs.php';
 	WPBR_FS::ensure_backups_dir();
@@ -108,16 +111,32 @@ function wpbr_activate() {
 register_activation_hook( __FILE__, 'wpbr_activate' );
 
 /**
+ * Deactivation hook: clear active locks and temporary work directories.
+ */
+function wpbr_deactivate() {
+	require_once WPBR_PLUGIN_DIR . 'includes/class-wpbr-util.php';
+	require_once WPBR_PLUGIN_DIR . 'includes/class-wpbr-fs.php';
+	require_once WPBR_PLUGIN_DIR . 'includes/class-wpbr-db.php';
+	WPBR_Util::release_lock();
+	WPBR_FS::cleanup_stale_tmp( 0 );
+	WPBR_DB::drop_tables_with_prefix( WPBR_DB::TMP_PREFIX );
+}
+register_deactivation_hook( __FILE__, 'wpbr_deactivate' );
+
+/**
  * Add settings link on plugins page.
  */
 function wpbr_plugin_action_links( $links ) {
-	$url   = admin_url( 'admin.php?page=wpbr' );
-	$links = array_merge(
+	$export_url  = is_multisite() && is_network_admin() ? network_admin_url( 'admin.php?page=wpbr' ) : admin_url( 'admin.php?page=wpbr' );
+	$backups_url = is_multisite() && is_network_admin() ? network_admin_url( 'admin.php?page=wpbr-backups' ) : admin_url( 'admin.php?page=wpbr-backups' );
+	$links       = array_merge(
 		array(
-			'<a href="' . esc_url( $url ) . '">' . esc_html__( 'Export / Import', 'wpbr' ) . '</a>',
+			'<a href="' . esc_url( $export_url ) . '">' . esc_html__( 'Export / Import', 'wpbr' ) . '</a>',
+			'<a href="' . esc_url( $backups_url ) . '">' . esc_html__( 'Backups', 'wpbr' ) . '</a>',
 		),
 		$links
 	);
 	return $links;
 }
 add_filter( 'plugin_action_links_' . WPBR_PLUGIN_BASENAME, 'wpbr_plugin_action_links' );
+add_filter( 'network_admin_plugin_action_links_' . WPBR_PLUGIN_BASENAME, 'wpbr_plugin_action_links' );
