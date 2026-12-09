@@ -4,7 +4,7 @@ Tags: migration, backup, restore, export, import, move site
 Requires at least: 5.2
 Tested up to: 6.8
 Requires PHP: 7.2
-Stable tag: 1.0.2
+Stable tag: 1.0.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -89,6 +89,27 @@ Exports are created as a standard `.zip` file containing a `manifest.json`, a `d
 The importer also supports **`.wpress`** backups (All-in-One WP Migration format) for easy migration from AIO WP Migration.
 
 == Changelog ==
+
+= 1.0.5 =
+* Added automatic upload + restore workflow on `.wpress` and `.zip` file selection/drop (matching All-in-One WP Migration UX) plus a direct "Restore This Backup Now" action after uploading in the Backups tab.
+* Fixed `.wpress` table-prefix & capability migration: `SERVMASK_PREFIX_` in `database.sql` was previously rewritten to `wpbrtmp_user_roles` / `wpbrtmp_capabilities` and double-updated only when `wp_user_roles` matched; auto-detects both `SERVMASK_PREFIX_` and real table prefixes (`wp_`, custom prefixes) in `.wpress` SQL dumps.
+* Added automatic theme (`stylesheet` / `template`) and plugin (`active_plugins`) activation from `.wpress` `package.json` metadata, plus `wp_clean_themes_cache()`, `wp_clean_plugins_cache()`, and `opcache_reset()` on finalize so restored themes, plugins, and media appear immediately.
+* Fixed `.wpress` 64-bit stream offset tracking (`seek_stream`) and `WP_PLUGIN_DIR` / `WPMU_PLUGIN_DIR` / `wp_upload_dir` destination path routing, and surfaced filesystem permission errors instead of silently skipping files.
+
+= 1.0.4 =
+* Fixed Import & Restore pipeline end-to-end across `.zip` (including single-folder wrapped ZIPs and generic WordPress backups) and `.wpress` backups.
+* Added automatic source URL verification directly from staged `wpbrtmp_options` (`siteurl` / `home`) so domain & path replacements never miss when `manifest.json` is absent or incomplete.
+* Added optional "Keep my current administrator account & stay signed in" setting during restore with automatic post-swap cookie & AJAX nonce refresh so admins are not logged out mid-session.
+* Hardened SQL staging rewriter (`mysqldump` conditional `/*!40101 ... */` handling, `LOCK/UNLOCK TABLES` & transaction stripping, `DEFINER` stripping, foreign-key `REFERENCES` rewriting, and orphan destination table cleanup).
+* Improved serialize-safe single-pass (`strtr`) URL & `WP_CONTENT_DIR`/`ABSPATH` replacement (including `http`/`https` mixed-content variants, `guid` columns, stale `upload_path` clearing, and Elementor CSS cache invalidation).
+
+= 1.0.3 =
+* Restored and hardened all core includes (`includes/class-wpbr-*.php`) and admin assets (`assets/css/admin.css`, `assets/js/admin.js`) so plugin activation and execution never fatal-error.
+* Added atomic staging-table SQL import (`wpbrtmp_*` + `RENAME TABLE` swap) so live sites remain intact if an import is interrupted.
+* Added automatic table-prefix and user-role capability migration (`*_user_roles`, `*_capabilities`, `*_user_level`).
+* Improved `.wpress` binary archive header parser, offset-based streaming SQL/file extractor, and encrypted archive detection.
+* Improved UI with live environment telemetry cards, instant tab switching, one-click export presets, preflight restore confirmation modal, step-by-step progress indicator, backup search filter, and chunked upload fallback.
+* Added `uninstall.php`, deactivation lock cleanup, and HTTP Range resumable backup downloads.
 
 = 1.0.2 =
 * Added `.wpress` import support (All-in-One WP Migration backup format).
