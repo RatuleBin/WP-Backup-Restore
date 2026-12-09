@@ -1,0 +1,116 @@
+=== WP Backup & Restore ===
+Contributors: wpbackuprestore
+Tags: migration, backup, restore, export, import, move site
+Requires at least: 5.2
+Tested up to: 6.8
+Requires PHP: 7.2
+Stable tag: 1.0.2
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+Export, import, backup, and migrate your entire WordPress site in a single click. No size limits.
+
+== Description ==
+
+WP Backup & Restore is an all-in-one WordPress migration and backup plugin. Export your entire site — database, media, themes, plugins, and core files — into a single portable ZIP backup. Import it on any WordPress install to restore or migrate.
+
+**Core features**
+
+* **One-click export** – Package your whole site into a single downloadable `.zip` backup.
+* **Import `.wpress` backups** – Restore sites from All-in-One WP Migration `.wpress` files as well as `.zip` backups.
+* **Drag & drop import** – Upload a backup (`.zip` or `.wpress`) and restore with a guided flow.
+* **No upload size limit** – Chunked browser uploads bypass `upload_max_filesize` / `post_max_size`. For extremely large backups, import directly from a server path (FTP/SFTP) for a fully unlimited restore.
+* **Chunked uploads** – Uploads are split into small chunks to bypass per-request limits.
+* **Database + files** – Full database export plus all WordPress files.
+* **Serialize-safe search & replace** – Automatically updates site URLs during migration (handles serialized PHP data correctly).
+* **Advanced export options** – Exclude spam comments, post revisions, media, themes, plugins, mu-plugins, cache, inactive themes/plugins, transients, or custom paths.
+* **Find & replace** – Add custom find/replace pairs during export.
+* **Backups manager** – List, download, restore, and delete backups stored on the server.
+* **Progress tracking** – Real-time progress for export, upload, and restore.
+* **WP-CLI support** – Export/import from the command line.
+* **Secure by default** – Capability checks, nonces, protected backup directory, and safe path handling.
+
+== Installation ==
+
+1. Upload the `wp-backup-restore` folder to `/wp-content/plugins/` or install the ZIP via **Plugins > Add New > Upload Plugin**.
+2. Activate the plugin through the **Plugins** menu.
+3. Go to **WP Backup & Restore** in the admin sidebar.
+
+== Usage ==
+
+= Export =
+1. Go to **WP Backup & Restore > Export**.
+2. (Optional) Open **Advanced options** to exclude content or add find/replace rules.
+3. Click **Export To File**.
+4. Download the generated `.zip` backup when complete.
+
+= Import =
+1. Go to **WP Backup & Restore > Import**.
+2. Drag and drop your backup (`.zip` or `.wpress`) or click to browse.
+3. Click **Upload & Import** (chunked upload, no plugin size limit).
+4. Review the detected source URL and details, then click **Restore backup**.
+5. Log in again if prompted.
+
+**Very large backups (unlimited):** Upload the `.zip` or `.wpress` file to the server via FTP/SFTP (e.g. into `wp-content/uploads/wpbr-backups/`), then either restore it from the **Backups** tab or paste the server path into **Import > Import from server path**.
+
+= Backups =
+* Go to **WP Backup & Restore > Backups** to download, restore, or delete existing backups.
+* You can also upload a `.zip` backup to the server from this screen.
+
+== WP-CLI ==
+
+Export:
+`wp wpbr export`
+`wp wpbr export --out=/tmp/site.zip --no-media --no-spam-comments`
+
+Import:
+`wp wpbr import /path/to/backup.zip --yes`
+
+List backups:
+`wp wpbr backups`
+
+== Frequently Asked Questions ==
+
+= Where are backups stored? =
+Backups are stored in `wp-content/uploads/wpbr-backups/`. The directory is protected with an `.htaccess` (and `web.config`) rule.
+
+= Does it overwrite wp-config.php on import? =
+No. `wp-config.php` is excluded from exports and is never overwritten during import, so your destination database credentials and salts remain intact.
+
+= Can I migrate to a different domain? =
+Yes. During import, the plugin detects the source site URL from the backup manifest and replaces it with the destination site URL (serialize-safe).
+
+= Does it support large sites / unlimited upload size? =
+Yes. There is no plugin-imposed size limit. Export, upload, and import are processed in chunks to reduce timeouts and memory issues. Browser uploads are chunked to bypass PHP `upload_max_filesize` / `post_max_size`. For extremely large backups (or restrictive hosts), upload the file via FTP/SFTP and use **Import from server path** (or restore from the Backups tab) for a fully unlimited import.
+
+= What format is the backup? =
+Exports are created as a standard `.zip` file containing a `manifest.json`, a `database.sql`, and a `files/` directory with your WordPress files.
+
+The importer also supports **`.wpress`** backups (All-in-One WP Migration format) for easy migration from AIO WP Migration.
+
+== Changelog ==
+
+= 1.0.2 =
+* Added `.wpress` import support (All-in-One WP Migration backup format).
+* Restore/migrate from `.wpress` files via drag-and-drop, backups tab, or server-path import.
+* Backups manager now lists and manages `.wpress` files alongside `.zip` backups.
+
+= 1.0.1 =
+* Improved unlimited upload/import support.
+* Added chunked upload for Backups tab uploads.
+* Added "Import from server path" option (FTP/SFTP bypass for truly unlimited imports).
+* Clearer "no upload size limit" messaging and adaptive chunk sizing.
+
+= 1.0.0 =
+* Initial release.
+* Full-site export/import (database + files).
+* Chunked export/import/upload.
+* Drag-and-drop import UI.
+* Advanced export options and find/replace.
+* Backups manager.
+* WP-CLI commands.
+
+== Upgrade Notice ==
+
+= 1.0.0 =
+Initial release.
