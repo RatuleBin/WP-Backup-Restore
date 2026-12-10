@@ -253,8 +253,10 @@ class WPBR_Ajax {
 		$job_id = isset( $_POST['job_id'] ) ? sanitize_text_field( wp_unslash( $_POST['job_id'] ) ) : '';
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing
 		$keep_admin = isset( $_POST['keep_admin_user'] ) ? ( '1' === (string) wp_unslash( $_POST['keep_admin_user'] ) ) : null;
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- binary/UTF-8 password must not be stripped of special chars.
+		$archive_password = isset( $_POST['archive_password'] ) ? (string) wp_unslash( $_POST['archive_password'] ) : null;
 
-		self::respond( WPBR_Importer::step( $job_id, 7.0, $keep_admin ) );
+		self::respond( WPBR_Importer::step( $job_id, 7.0, $keep_admin, $archive_password ) );
 	}
 
 	/**

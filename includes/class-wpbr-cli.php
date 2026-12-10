@@ -142,6 +142,9 @@ class WPBR_CLI extends WP_CLI_Command {
 	 * [--yes]
 	 * : Skip interactive confirmation prompt.
 	 *
+	 * [--password=<password>]
+	 * : Decryption password for encrypted `.wpress` backups.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     wp wpbr import /path/to/backup.zip --yes
@@ -172,11 +175,14 @@ class WPBR_CLI extends WP_CLI_Command {
 
 		WP_CLI::confirm( 'Proceed with restoring this backup? Current database and site files will be replaced.', $assoc_args );
 
-		$job_id = $preflight['job_id'];
-		$state  = array( 'done' => false );
+		$job_id    = $preflight['job_id'];
+		$password  = isset( $assoc_args['password'] ) ? (string) $assoc_args['password'] : null;
+		$state     = array( 'done' => false );
+		$first_run = true;
 
 		while ( empty( $state['done'] ) ) {
-			$state = WPBR_Importer::step( $job_id, 60.0 );
+			$state     = WPBR_Importer::step( $job_id, 60.0, null, $first_run ? $password : null );
+			$first_run = false;
 			if ( is_wp_error( $state ) ) {
 				WP_CLI::error( $state->get_error_message() );
 			}

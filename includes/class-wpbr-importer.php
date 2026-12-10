@@ -355,11 +355,15 @@ class WPBR_Importer {
 			'uncompressed'    => (int) $info['uncompressed_size'],
 			'num_entries'     => (int) $info['num_entries'],
 			'files_count'     => (int) $info['files_count'],
-			'sql_entry'       => isset( $info['sql_entry'] ) ? (string) $info['sql_entry'] : '',
-			'sql_offset_arc'  => isset( $info['sql_offset'] ) ? (int) $info['sql_offset'] : -1,
-			'sql_size_arc'    => isset( $info['sql_size'] ) ? (int) $info['sql_size'] : 0,
-			'files_prefix'    => isset( $info['files_prefix'] ) ? (string) $info['files_prefix'] : '',
-			'manifest'        => $manifest,
+			'sql_entry'        => isset( $info['sql_entry'] ) ? (string) $info['sql_entry'] : '',
+			'sql_offset_arc'   => isset( $info['sql_offset'] ) ? (int) $info['sql_offset'] : -1,
+			'sql_size_arc'     => isset( $info['sql_size'] ) ? (int) $info['sql_size'] : 0,
+			'files_prefix'     => isset( $info['files_prefix'] ) ? (string) $info['files_prefix'] : '',
+			'wpress_v2'        => ! empty( $info['wpress_v2'] ),
+			'encrypted'        => ! empty( $info['encrypted'] ),
+			'compression_type' => isset( $info['compression_type'] ) ? (string) $info['compression_type'] : 'none',
+			'archive_password' => '',
+			'manifest'         => $manifest,
 			'source_site'     => $source_site,
 			'source_home'     => $source_home,
 			'source_prefix'   => $source_pref,
@@ -403,12 +407,13 @@ class WPBR_Importer {
 	 *   5. `search_replace`   -> Serialize-safe URL & path migration across `wpbrtmp_*` tables
 	 *   6. `finalize`         -> Atomic `RENAME TABLE` swap, flush rewrite rules & caches, clean up temp directory
 	 *
-	 * @param string    $job_id          Import job ID.
-	 * @param float     $time_budget     Max seconds per HTTP step.
-	 * @param bool|null $keep_admin_user Optional flag on initial confirm step to keep current admin login.
+	 * @param string      $job_id           Import job ID.
+	 * @param float       $time_budget      Max seconds per HTTP step.
+	 * @param bool|null   $keep_admin_user  Optional flag on initial confirm step to keep current admin login.
+	 * @param string|null $archive_password Optional decryption password for encrypted `.wpress` backups.
 	 * @return array|WP_Error
 	 */
-	public static function step( $job_id, $time_budget = 7.0, $keep_admin_user = null ) {
+	public static function step( $job_id, $time_budget = 7.0, $keep_admin_user = null, $archive_password = null ) {
 		WPBR_Util::prepare_execution_environment();
 
 		$state = WPBR_Util::get_job( $job_id );
@@ -421,6 +426,15 @@ class WPBR_Importer {
 		}
 
 		if ( 'awaiting_confirm' === $state['phase'] ) {
+			if ( null !== $archive_password ) {
+				$state['archive_password'] = (string) $archive_password;
+			}
+			if ( ! empty( $state['encrypted'] ) && '' === (string) $state['archive_password'] ) {
+				return new WP_Error(
+					'wpbr_wpress_password_required',
+					__( 'This .wpress backup is password-protected. Please enter the backup password to restore it.', 'wpbr' )
+				);
+			}
 			if ( ! WPBR_Util::acquire_lock( $job_id, 'import' ) ) {
 				return new WP_Error(
 					'wpbr_job_locked',
@@ -448,7 +462,10 @@ class WPBR_Importer {
 							$state['archive_path'],
 							(int) $state['sql_offset_arc'],
 							(int) $state['sql_size_arc'],
-							$state['sql_file']
+							$state['sql_file'],
+							isset( $state['compression_type'] ) ? (string) $state['compression_type'] : 'none',
+							! empty( $state['encrypted'] ),
+							isset( $state['archive_password'] ) ? (string) $state['archive_password'] : ''
 						);
 					} else {
 						$ext = WPBR_Archive::extract_single_entry_to_disk(
@@ -494,7 +511,11 @@ class WPBR_Importer {
 					$res = WPBR_Wpress::extract_files_step(
 						$state['archive_path'],
 						(int) $state['file_cursor'],
-						$time_budget
+						$time_budget,
+						! empty( $state['wpress_v2'] ),
+						isset( $state['compression_type'] ) ? (string) $state['compression_type'] : 'none',
+						! empty( $state['encrypted'] ),
+						isset( $state['archive_password'] ) ? (string) $state['archive_password'] : ''
 					);
 					if ( is_wp_error( $res ) ) {
 						self::abort( $job_id, $state );
@@ -818,6 +839,8 @@ class WPBR_Importer {
 			'wp_version'           => ! empty( $manifest['wp_version'] ) ? (string) $manifest['wp_version'] : '—',
 			'php_version'          => ! empty( $manifest['php_version'] ) ? (string) $manifest['php_version'] : '—',
 			'created_at'           => ! empty( $manifest['created_at'] ) ? (string) $manifest['created_at'] : '',
+			'encrypted'            => ! empty( $state['encrypted'] ),
+			'compression_type'     => isset( $state['compression_type'] ) ? (string) $state['compression_type'] : 'none',
 			'multisite_warning'    => ! empty( $manifest['multisite'] ) && ! is_multisite(),
 		);
 	}

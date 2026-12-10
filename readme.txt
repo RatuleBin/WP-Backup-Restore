@@ -4,7 +4,7 @@ Tags: migration, backup, restore, export, import, move site
 Requires at least: 5.2
 Tested up to: 6.8
 Requires PHP: 7.2
-Stable tag: 1.0.5
+Stable tag: 1.0.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -89,6 +89,12 @@ Exports are created as a standard `.zip` file containing a `manifest.json`, a `d
 The importer also supports **`.wpress`** backups (All-in-One WP Migration format) for easy migration from AIO WP Migration.
 
 == Changelog ==
+
+= 1.0.6 =
+* Fixed `Invalid .wpress archive header` error on modern All-in-One WP Migration `.wpress` v2 backups: added full `.wpress` v2 format support (`4088`-byte prefix + `8`-byte per-file CRC32 at offset `4369`, and v2 EOF block `a255(\0) + a14(size) + a4100(\0) + a8(crc32)`).
+* Fixed `.wpress` header field parsing (`parse_nul_field`) to slice at the first `\0` byte (matching ServMask's `Qtraktor` specification) so v2 CRC32 trailers or null-padded buffers never leak into file paths.
+* Added streaming `.wpress` chunked decompression (`Compression.Enabled`: `zlib` / `gzip` / `bzip2` with 4-byte chunk headers) for both `database.sql` and `wp-content` files.
+* Added native AES-256-CBC password decryption support (`Encrypted: true` in `package.json`, with modal password prompt and `--password` WP-CLI flag) plus transparent detection for `.zip` archives renamed to `.wpress`.
 
 = 1.0.5 =
 * Added automatic upload + restore workflow on `.wpress` and `.zip` file selection/drop (matching All-in-One WP Migration UX) plus a direct "Restore This Backup Now" action after uploading in the Backups tab.

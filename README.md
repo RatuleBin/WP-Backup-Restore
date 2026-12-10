@@ -5,7 +5,7 @@ Export, import, backup, and migrate your entire WordPress site — database, med
 ## Key Features
 
 - **One-Click Full Site Export (`.zip`)** — Packages `manifest.json`, `database.sql`, and WordPress files using chunked streaming steps that avoid PHP timeouts and file-descriptor exhaustion.
-- **`.zip` & `.wpress` Import Support** — Native support for both WP Backup & Restore `.zip` archives and All-in-One WP Migration `.wpress` backups.
+- **`.zip` & `.wpress` (v1 & v2) Import Support** — Native support for WP Backup & Restore `.zip` archives and All-in-One WP Migration `.wpress` backups (including v2 CRC32 headers/EOF blocks, chunked `zlib`/`gzip`/`bzip2` compression, and AES-256-CBC password-protected `.wpress` backups).
 - **Unlimited Chunked Uploads + Server Path Restore** — Adaptive chunked uploads bypass `upload_max_filesize` and `post_max_size`, with automatic chunk downsizing on restrictive proxies and direct FTP/SFTP server-path imports.
 - **Atomic Staging Database Restore** — Imports SQL into temporary `wpbrtmp_*` staging tables first, runs serialize-safe URL/path migration and automatic `$table_prefix` capability adjustments, and swaps tables atomically via `RENAME TABLE`.
 - **Serialize-Safe Search & Replace** — Handles nested PHP serialized arrays, objects, `__PHP_Incomplete_Class` payloads, and JSON-escaped block/builder URLs without corrupting byte lengths.

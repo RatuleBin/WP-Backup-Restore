@@ -573,7 +573,7 @@
 
 				if (res && res.preflight) {
 					refreshBackupsList();
-					if (autoRestoreCb && autoRestoreCb.checked) {
+					if (autoRestoreCb && autoRestoreCb.checked && !res.preflight.encrypted) {
 						autoTriggerPreflight = res.preflight;
 					} else {
 						progressWrap.hidden = true;
@@ -765,8 +765,19 @@
 		qs('#wpbr-pf-env').textContent = 'WP ' + preflight.wp_version + ' / PHP ' + preflight.php_version;
 		qs('#wpbr-multisite-warn').hidden = !preflight.multisite_warning;
 
+		const pwdWrap = qs('#wpbr-password-wrap');
+		const pwdInput = qs('#wpbr-archive-password');
+		if (pwdWrap && pwdInput) {
+			pwdInput.value = '';
+			pwdWrap.hidden = !preflight.encrypted;
+		}
+
 		modal.hidden = false;
-		qs('#wpbr-modal-confirm').focus();
+		if (preflight.encrypted && pwdInput) {
+			pwdInput.focus();
+		} else {
+			qs('#wpbr-modal-confirm').focus();
+		}
 	}
 
 	function closePreflightModal(cancelServerJob = true) {
@@ -797,6 +808,7 @@
 
 		const keepAdminCb = qs('#wpbr-keep-admin-cb');
 		const keepAdmin = keepAdminCb ? (keepAdminCb.checked ? '1' : '0') : '1';
+		const archivePassword = preflight.archivePassword || '';
 		let firstStep = true;
 
 		updateImportProgressUI('files', 4, wpbrData.i18n.startingRestore);
@@ -807,6 +819,9 @@
 				const stepPayload = { job_id: state.importJobId };
 				if (firstStep) {
 					stepPayload.keep_admin_user = keepAdmin;
+					if (archivePassword !== '') {
+						stepPayload.archive_password = archivePassword;
+					}
 					firstStep = false;
 				}
 
@@ -860,10 +875,19 @@
 
 		qs('#wpbr-modal-confirm').addEventListener('click', () => {
 			const pf = state.pendingPreflight;
-			closePreflightModal(false);
-			if (pf) {
-				runConfirmedRestore(pf);
+			if (!pf) return;
+			if (pf.encrypted) {
+				const pwdInput = qs('#wpbr-archive-password');
+				const pwdVal = pwdInput ? pwdInput.value : '';
+				if (!pwdVal) {
+					showToast('Please enter the .wpress backup password to continue.', 'error');
+					if (pwdInput) pwdInput.focus();
+					return;
+				}
+				pf.archivePassword = pwdVal;
 			}
+			closePreflightModal(false);
+			runConfirmedRestore(pf);
 		});
 	}
 

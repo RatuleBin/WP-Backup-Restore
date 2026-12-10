@@ -822,6 +822,16 @@ class WPBR_Admin {
 							<?php esc_html_e( 'Note: This backup originated from a WordPress Multisite network, while the current installation is a single site.', 'wpbr' ); ?>
 						</div>
 
+						<div id="wpbr-password-wrap" class="wpbr-modal-option" hidden>
+							<label for="wpbr-archive-password" style="display:block;font-weight:600;margin-bottom:6px;">
+								<?php esc_html_e( 'Password-Protected Backup (.wpress)', 'wpbr' ); ?>
+							</label>
+							<input type="password" id="wpbr-archive-password" class="wpbr-input" autocomplete="off" placeholder="<?php esc_attr_e( 'Enter .wpress decryption password...', 'wpbr' ); ?>">
+							<small class="wpbr-help-text" style="display:block;margin-top:4px;">
+								<?php esc_html_e( 'This archive is encrypted with AES-256. Enter the password set during backup creation.', 'wpbr' ); ?>
+							</small>
+						</div>
+
 						<dl class="wpbr-preflight-grid">
 							<div>
 								<dt><?php esc_html_e( 'Backup File', 'wpbr' ); ?></dt>
