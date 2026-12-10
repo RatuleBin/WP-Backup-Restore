@@ -575,13 +575,28 @@ class WPBR_Util {
 				return;
 			}
 
-			// Replace both http:// and https:// variants of the source URL so mixed-content links migrate cleanly.
-			$from_variants = array( $from );
-			if ( 0 === stripos( $from, 'https://' ) ) {
-				$from_variants[] = 'http://' . substr( $from, 8 );
-			} elseif ( 0 === stripos( $from, 'http://' ) ) {
-				$from_variants[] = 'https://' . substr( $from, 7 );
+			// Replace both http:// and https:// AND www / non-www variants of the source URL (matching All-in-One WP Migration)
+			// so hardcoded Elementor/Gutenberg/theme assets and mixed-content links migrate cleanly!
+			$base_urls = array( $from );
+			if ( false !== stripos( $from, '://www.' ) ) {
+				$base_urls[] = str_ireplace( '://www.', '://', $from );
+			} else {
+				$base_urls[] = preg_replace( '#^(https?://)#i', '$1www.', $from );
 			}
+
+			$from_variants = array();
+			foreach ( $base_urls as $b_url ) {
+				if ( '' === $b_url ) {
+					continue;
+				}
+				$from_variants[] = $b_url;
+				if ( 0 === stripos( $b_url, 'https://' ) ) {
+					$from_variants[] = 'http://' . substr( $b_url, 8 );
+				} elseif ( 0 === stripos( $b_url, 'http://' ) ) {
+					$from_variants[] = 'https://' . substr( $b_url, 7 );
+				}
+			}
+			$from_variants = array_values( array_unique( $from_variants ) );
 
 			foreach ( $from_variants as $variant ) {
 				if ( $variant === $to ) {
@@ -596,20 +611,27 @@ class WPBR_Util {
 					$pairs[ $v_escaped ] = $to_escaped;
 				}
 
-				// URL-encoded variants (redirects, query strings, builder shortcodes).
-				$v_encoded  = rawurlencode( $variant );
-				$to_encoded = rawurlencode( $to );
-				if ( $v_encoded !== $to_encoded ) {
-					$pairs[ $v_encoded ] = $to_encoded;
+				// URL-encoded variants (`rawurlencode` and `urlencode` for redirects, query strings, builder shortcodes).
+				$v_rawenc  = rawurlencode( $variant );
+				$to_rawenc = rawurlencode( $to );
+				if ( $v_rawenc !== $to_rawenc ) {
+					$pairs[ $v_rawenc ] = $to_rawenc;
+				}
+				$v_urlenc  = urlencode( $variant );
+				$to_urlenc = urlencode( $to );
+				if ( $v_urlenc !== $to_urlenc ) {
+					$pairs[ $v_urlenc ] = $to_urlenc;
 				}
 			}
 
-			// Protocol-relative //host/path if hosts/paths differ.
-			$from_schemeless = preg_replace( '#^https?:#i', '', $from );
-			$to_schemeless   = preg_replace( '#^https?:#i', '', $to );
-			if ( '' !== $from_schemeless && $from_schemeless !== $to_schemeless ) {
-				$pairs[ $from_schemeless ]                            = $to_schemeless;
-				$pairs[ str_replace( '/', '\\/', $from_schemeless ) ] = str_replace( '/', '\\/', $to_schemeless );
+			// Protocol-relative //host/path (both www and non-www) if hosts/paths differ.
+			$to_schemeless = preg_replace( '#^https?:#i', '', $to );
+			foreach ( $base_urls as $b_url ) {
+				$from_schemeless = preg_replace( '#^https?:#i', '', $b_url );
+				if ( '' !== $from_schemeless && $from_schemeless !== $to_schemeless ) {
+					$pairs[ $from_schemeless ]                            = $to_schemeless;
+					$pairs[ str_replace( '/', '\\/', $from_schemeless ) ] = str_replace( '/', '\\/', $to_schemeless );
+				}
 			}
 		};
 

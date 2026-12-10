@@ -602,6 +602,30 @@ class WPBR_Importer {
 						WPBR_Util::normalize_path( WP_CONTENT_DIR )
 					);
 
+					// Also include `InternalSiteURL` / `InternalHomeURL` from `.wpress` `package.json` if distinct from `SiteURL` / `HomeURL`!
+					$int_site = isset( $state['manifest']['internal_site_url'] ) ? untrailingslashit( trim( (string) $state['manifest']['internal_site_url'] ) ) : '';
+					$int_home = isset( $state['manifest']['internal_home_url'] ) ? untrailingslashit( trim( (string) $state['manifest']['internal_home_url'] ) ) : '';
+					if ( '' !== $int_site && $int_site !== $state['source_site'] ) {
+						$extra_int    = WPBR_Util::build_migration_replacements(
+							$int_site,
+							$state['dest_site'],
+							'' !== $int_home ? $int_home : $int_site,
+							$state['dest_home']
+						);
+						$replacements = array_merge( $extra_int, $replacements );
+					}
+
+					// Also include custom `UploadsURL` from `.wpress` `package.json` (`WordPress.UploadsURL`) if present!
+					if ( ! empty( $state['manifest']['uploads_url'] ) && function_exists( 'wp_upload_dir' ) ) {
+						$up_info      = wp_upload_dir( null, false );
+						$dest_up_url  = ! empty( $up_info['baseurl'] ) ? untrailingslashit( (string) $up_info['baseurl'] ) : '';
+						$src_up_url   = untrailingslashit( trim( (string) $state['manifest']['uploads_url'] ) );
+						if ( '' !== $src_up_url && '' !== $dest_up_url && $src_up_url !== $dest_up_url ) {
+							$extra_up     = WPBR_Util::build_migration_replacements( $src_up_url, $dest_up_url );
+							$replacements = array_merge( $replacements, $extra_up );
+						}
+					}
+
 					// Also include any additional URLs from `wpbrtmp_options` if they differ from manifest URLs.
 					if ( '' !== $staged_urls['site_url'] && $staged_urls['site_url'] !== $state['source_site'] ) {
 						$extra = WPBR_Util::build_migration_replacements(
