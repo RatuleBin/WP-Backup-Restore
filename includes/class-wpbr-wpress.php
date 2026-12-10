@@ -80,7 +80,7 @@ class WPBR_Wpress {
 	 */
 	public static function is_config_file( $rel_path ) {
 		$base = strtolower( basename( str_replace( '\\', '/', (string) $rel_path ) ) );
-		return ( 'package.json' === $base || 'multisite.json' === $base );
+		return in_array( $base, array( 'package.json', 'multisite.json', 'blogs.json', 'settings.json' ), true );
 	}
 
 	/**
@@ -697,9 +697,9 @@ class WPBR_Wpress {
 			$rel_path   = $parsed['rel_path'];
 			$next_entry = $data_start + $entry_size;
 
-			// Skip root metadata and SQL dump (SQL is imported separately).
+			// Skip root metadata and SQL dump (SQL is imported separately; never drop `package.json`/`blogs.json` into `wp-content/`).
 			$lower_rel = strtolower( $rel_path );
-			if ( 'package.json' === $lower_rel || 'database.sql' === $lower_rel || 'multisite.json' === $lower_rel ) {
+			if ( 'database.sql' === $lower_rel || ( '' === $parsed['prefix'] && self::is_config_file( $lower_rel ) ) ) {
 				self::seek_stream( $fp, $next_entry );
 				$curr_offset = $next_entry;
 				continue;

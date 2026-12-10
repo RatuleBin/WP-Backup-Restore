@@ -1176,40 +1176,59 @@ class WPBR_DB {
 		$q_options = self::quote_ident( $options_table );
 		// Detect source prefix from `*_user_roles` option in staged options table.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
-		$role_opt = $wpdb->get_var( "SELECT `option_name` FROM {$q_options} WHERE `option_name` LIKE '%\\_user\\_roles' LIMIT 1" );
-		if ( ! is_string( $role_opt ) || ! WPBR_Util::ends_with( $role_opt, 'user_roles' ) ) {
-			return;
+		$role_opt   = $wpdb->get_var( "SELECT `option_name` FROM {$q_options} WHERE `option_name` LIKE '%\\_user\\_roles' LIMIT 1" );
+		$old_prefix = '';
+		if ( is_string( $role_opt ) && WPBR_Util::ends_with( $role_opt, 'user_roles' ) ) {
+			$old_prefix = substr( $role_opt, 0, -strlen( 'user_roles' ) );
 		}
 
-		$old_prefix = substr( $role_opt, 0, -strlen( 'user_roles' ) );
-		if ( '' === $old_prefix || $old_prefix === $dest_prefix ) {
-			return;
+		// Update options table `*_user_roles` -> `{$dest_prefix}user_roles` AND any other `wpbrtmp_*` prefixed option names!
+		if ( '' !== $old_prefix && $old_prefix !== $dest_prefix ) {
+			$opt_like    = $wpdb->esc_like( $old_prefix ) . '%';
+			$opt_old_len = strlen( $old_prefix ) + 1;
+			// If `$old_prefix` is `wpbrtmp_` (from `SERVMASK_PREFIX_`), rewrite ALL `wpbrtmp_*` option names (e.g. `wpbrtmp_user_roles`).
+			if ( self::TMP_PREFIX === $old_prefix ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$wpdb->query(
+					$wpdb->prepare(
+						"UPDATE {$q_options} SET `option_name` = CONCAT(%s, SUBSTRING(`option_name`, %d)) WHERE `option_name` LIKE %s",
+						$dest_prefix,
+						$opt_old_len,
+						$opt_like
+					)
+				);
+			} else {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->update(
+					$options_table,
+					array( 'option_name' => $dest_prefix . 'user_roles' ),
+					array( 'option_name' => $role_opt )
+				);
+			}
 		}
 
-		// Update options table `*_user_roles`.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->update(
-			$options_table,
-			array( 'option_name' => $dest_prefix . 'user_roles' ),
-			array( 'option_name' => $role_opt )
-		);
-
-		// Update usermeta keys starting with old prefix (`wp_capabilities`, `wp_user_level`, `wp_dashboard_quick_press_last_post_id`, etc.).
+		// Update usermeta keys starting with `$old_prefix` OR `wpbrtmp_` (`wp_capabilities`, `wp_user_level`, `wpbrtmp_capabilities`, etc.).
 		$q_usermeta = self::quote_ident( $usermeta_table );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$has_usermeta = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $usermeta_table ) );
 		if ( $has_usermeta ) {
-			$like    = $wpdb->esc_like( $old_prefix ) . '%';
-			$old_len = strlen( $old_prefix ) + 1;
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			$wpdb->query(
-				$wpdb->prepare(
-					"UPDATE {$q_usermeta} SET `meta_key` = CONCAT(%s, SUBSTRING(`meta_key`, %d)) WHERE `meta_key` LIKE %s",
-					$dest_prefix,
-					$old_len,
-					$like
-				)
-			);
+			$prefixes_to_fix = array_unique( array_filter( array( $old_prefix, self::TMP_PREFIX ) ) );
+			foreach ( $prefixes_to_fix as $pfx ) {
+				if ( '' === $pfx || $pfx === $dest_prefix ) {
+					continue;
+				}
+				$like    = $wpdb->esc_like( $pfx ) . '%';
+				$old_len = strlen( $pfx ) + 1;
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$wpdb->query(
+					$wpdb->prepare(
+						"UPDATE {$q_usermeta} SET `meta_key` = CONCAT(%s, SUBSTRING(`meta_key`, %d)) WHERE `meta_key` LIKE %s",
+						$dest_prefix,
+						$old_len,
+						$like
+					)
+				);
+			}
 		}
 	}
 
@@ -1241,35 +1260,106 @@ class WPBR_DB {
 
 		$q_options = self::quote_ident( $options_table );
 
-		// Activate restored theme from `.wpress` `package.json` (`WordPress.Stylesheet` / `WordPress.Template`) if extracted on disk!
-		$themes_root = WPBR_Util::normalize_path( WP_CONTENT_DIR ) . '/themes';
-		if ( ! empty( $manifest['stylesheet'] ) ) {
-			$sheet = basename( str_replace( '\\', '/', (string) $manifest['stylesheet'] ) );
-			$tmpl  = ! empty( $manifest['template'] ) ? basename( str_replace( '\\', '/', (string) $manifest['template'] ) ) : $sheet;
-			if ( '' !== $sheet && is_dir( $themes_root . '/' . $sheet ) ) {
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
-				$has_sheet_row = $wpdb->get_var( "SELECT `option_name` FROM {$q_options} WHERE `option_name` = 'stylesheet' LIMIT 1" );
-				if ( null === $has_sheet_row ) {
-					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-					$wpdb->insert( $options_table, array( 'option_name' => 'stylesheet', 'option_value' => $sheet, 'autoload' => 'yes' ) );
-				} else {
-					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-					$wpdb->update( $options_table, array( 'option_value' => $sheet ), array( 'option_name' => 'stylesheet' ) );
-				}
+		// Activate restored theme from `.wpress` `package.json` (`Stylesheet` / `Template` or `WordPress.Stylesheet` / `WordPress.Template`),
+		// OR auto-recover if `stylesheet`/`template` in SQL is empty (`''`)!
+		$themes_root = function_exists( 'get_theme_root' ) ? WPBR_Util::normalize_path( get_theme_root() ) : ( WPBR_Util::normalize_path( WP_CONTENT_DIR ) . '/themes' );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+		$db_sheet = $wpdb->get_var( "SELECT `option_value` FROM {$q_options} WHERE `option_name` = 'stylesheet' LIMIT 1" );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+		$db_tmpl  = $wpdb->get_var( "SELECT `option_value` FROM {$q_options} WHERE `option_name` = 'template' LIMIT 1" );
 
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
-				$has_tmpl_row = $wpdb->get_var( "SELECT `option_name` FROM {$q_options} WHERE `option_name` = 'template' LIMIT 1" );
-				if ( null === $has_tmpl_row ) {
-					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-					$wpdb->insert( $options_table, array( 'option_name' => 'template', 'option_value' => $tmpl, 'autoload' => 'yes' ) );
-				} else {
-					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-					$wpdb->update( $options_table, array( 'option_value' => $tmpl ), array( 'option_name' => 'template' ) );
+		$target_sheet = '';
+		$target_tmpl  = '';
+
+		if ( ! empty( $manifest['stylesheet'] ) ) {
+			$cand_s = basename( str_replace( '\\', '/', (string) $manifest['stylesheet'] ) );
+			$cand_t = ! empty( $manifest['template'] ) ? basename( str_replace( '\\', '/', (string) $manifest['template'] ) ) : $cand_s;
+			if ( '' !== $cand_s && is_dir( $themes_root . '/' . $cand_s ) ) {
+				$target_sheet = $cand_s;
+				$target_tmpl  = is_dir( $themes_root . '/' . $cand_t ) ? $cand_t : $cand_s;
+			}
+		}
+
+		// Check if DB already has a valid existing theme when manifest didn't specify one.
+		if ( '' === $target_sheet && is_string( $db_sheet ) && '' !== trim( $db_sheet ) && is_dir( $themes_root . '/' . trim( $db_sheet ) ) ) {
+			$target_sheet = trim( $db_sheet );
+			$target_tmpl  = ( is_string( $db_tmpl ) && '' !== trim( $db_tmpl ) && is_dir( $themes_root . '/' . trim( $db_tmpl ) ) ) ? trim( $db_tmpl ) : $target_sheet;
+		}
+
+		// Fallback auto-discovery: if `stylesheet` is STILL empty or points to a missing folder (causing a completely blank white screen!),
+		// check `theme_mods_*` in staged options first, then scan `wp-content/themes/`!
+		if ( '' === $target_sheet ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+			$mod_rows = $wpdb->get_col( "SELECT `option_name` FROM {$q_options} WHERE `option_name` LIKE 'theme\\_mods\\_%'" );
+			if ( is_array( $mod_rows ) ) {
+				foreach ( $mod_rows as $mod_opt ) {
+					$slug = substr( (string) $mod_opt, strlen( 'theme_mods_' ) );
+					if ( '' !== $slug && is_dir( $themes_root . '/' . $slug ) && is_file( $themes_root . '/' . $slug . '/style.css' ) ) {
+						$target_sheet = $slug;
+						break;
+					}
 				}
 			}
 		}
 
-		// Ensure all plugins listed in `.wpress` `package.json` `Plugins` (that exist on disk) + WP Backup & Restore are active!
+		if ( '' === $target_sheet && is_dir( $themes_root ) ) {
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			$theme_dirs = @scandir( $themes_root );
+			if ( is_array( $theme_dirs ) ) {
+				$non_default = '';
+				$any_valid   = '';
+				foreach ( $theme_dirs as $td ) {
+					if ( '.' === $td || '..' === $td || ! is_dir( $themes_root . '/' . $td ) || ! is_file( $themes_root . '/' . $td . '/style.css' ) ) {
+						continue;
+					}
+					if ( '' === $any_valid ) {
+						$any_valid = $td;
+					}
+					if ( 0 !== strpos( $td, 'twenty' ) ) {
+						$non_default = $td;
+						break;
+					}
+				}
+				$target_sheet = '' !== $non_default ? $non_default : $any_valid;
+			}
+		}
+
+		// Detect parent `Template:` header from `style.css` if `$target_tmpl` wasn't explicitly set (child theme support!).
+		if ( '' !== $target_sheet && '' === $target_tmpl ) {
+			$target_tmpl = $target_sheet;
+			$style_file  = $themes_root . '/' . $target_sheet . '/style.css';
+			if ( is_file( $style_file ) && is_readable( $style_file ) ) {
+				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPress.PHP.NoSilencedErrors.Discouraged
+				$style_head = (string) @file_get_contents( $style_file, false, null, 0, 8192 );
+				if ( preg_match( '/^[ \t\/*#@]*Template\s*:\s*([^\r\n*]+)/mi', $style_head, $tm ) ) {
+					$parent_slug = trim( $tm[1] );
+					if ( '' !== $parent_slug && is_dir( $themes_root . '/' . $parent_slug ) ) {
+						$target_tmpl = $parent_slug;
+					}
+				}
+			}
+		}
+
+		if ( '' !== $target_sheet ) {
+			if ( null === $db_sheet ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->insert( $options_table, array( 'option_name' => 'stylesheet', 'option_value' => $target_sheet, 'autoload' => 'yes' ) );
+			} else {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->update( $options_table, array( 'option_value' => $target_sheet ), array( 'option_name' => 'stylesheet' ) );
+			}
+
+			if ( null === $db_tmpl ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->insert( $options_table, array( 'option_name' => 'template', 'option_value' => $target_tmpl, 'autoload' => 'yes' ) );
+			} else {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->update( $options_table, array( 'option_value' => $target_tmpl ), array( 'option_name' => 'template' ) );
+			}
+		}
+
+		// Ensure all plugins listed in `.wpress` `package.json` `Plugins` (that exist on disk) + WP Backup & Restore are active,
+		// while skipping SSL-redirect / login-hider / firewall plugins that break migrated sites on HTTP or local/new domains!
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
 		$raw_active = $wpdb->get_var( "SELECT `option_value` FROM {$q_options} WHERE `option_name` = 'active_plugins' LIMIT 1" );
 		$plugins    = is_string( $raw_active ) ? WPBR_Util::safe_unserialize( $raw_active ) : array();
@@ -1279,22 +1369,46 @@ class WPBR_DB {
 
 		$plugins_root = defined( 'WP_PLUGIN_DIR' ) ? WPBR_Util::normalize_path( WP_PLUGIN_DIR ) : ( WPBR_Util::normalize_path( WP_CONTENT_DIR ) . '/plugins' );
 
-		// Merge plugins from `.wpress` `package.json` `Plugins` array if `active_plugins` in SQL was empty or omitted them.
+		// Merge plugins from `.wpress` `package.json` `Plugins` array (All-in-One WP Migration exports `active_plugins` as `a:0:{}` in SQL!).
 		if ( ! empty( $manifest['active_plugins'] ) && is_array( $manifest['active_plugins'] ) ) {
 			foreach ( $manifest['active_plugins'] as $pkg_plugin ) {
 				$pkg_plugin = ltrim( str_replace( '\\', '/', (string) $pkg_plugin ), '/' );
-				// Skip All-in-One WP Migration itself if not installed on destination, only activate plugins whose file exists on disk!
 				if ( '' !== $pkg_plugin && is_file( $plugins_root . '/' . $pkg_plugin ) && ! in_array( $pkg_plugin, $plugins, true ) ) {
 					$plugins[] = $pkg_plugin;
 				}
 			}
 		}
 
-		// Filter out any plugin entries whose main PHP file does not exist on disk so WordPress doesn't silently deactivate plugins or error,
-		// while always keeping WP Backup & Restore active.
+		$is_dest_https = ( 0 === stripos( (string) $dest_home, 'https://' ) ) || ( function_exists( 'is_ssl' ) && is_ssl() );
+		$skip_slugs    = array(
+			'invisible-recaptcha',
+			'wps-hide-login',
+			'hide-my-wp',
+			'hide-my-wordpress',
+			'lockdown-wp-admin',
+			'rename-wp-login',
+			'wp-simple-firewall',
+			'wordpress-mu-domain-mapping',
+			'wordpress-starter',
+		);
+		if ( ! $is_dest_https ) {
+			$skip_slugs[] = 'really-simple-ssl';
+			$skip_slugs[] = 'wordpress-https';
+			$skip_slugs[] = 'wp-force-ssl';
+			$skip_slugs[] = 'force-https-littlebizzy';
+			// Also disable WooCommerce forced SSL checkout when destination is HTTP.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->update( $options_table, array( 'option_value' => 'no' ), array( 'option_name' => 'woocommerce_force_ssl_checkout' ) );
+		}
+
+		// Filter out missing plugins and migration-hostile lock/SSL redirect plugins while keeping WP Backup & Restore active.
 		$valid_plugins = array();
 		foreach ( $plugins as $plg ) {
-			$plg = (string) $plg;
+			$plg  = ltrim( str_replace( '\\', '/', (string) $plg ), '/' );
+			$slug = false !== strpos( $plg, '/' ) ? strtolower( dirname( $plg ) ) : strtolower( basename( $plg, '.php' ) );
+			if ( in_array( $slug, $skip_slugs, true ) ) {
+				continue;
+			}
 			if ( WPBR_PLUGIN_BASENAME === $plg || is_file( $plugins_root . '/' . $plg ) ) {
 				$valid_plugins[] = $plg;
 			}

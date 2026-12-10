@@ -4,7 +4,7 @@ Tags: migration, backup, restore, export, import, move site
 Requires at least: 5.2
 Tested up to: 6.8
 Requires PHP: 7.2
-Stable tag: 1.0.6
+Stable tag: 1.0.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -89,6 +89,13 @@ Exports are created as a standard `.zip` file containing a `manifest.json`, a `d
 The importer also supports **`.wpress`** backups (All-in-One WP Migration format) for easy migration from AIO WP Migration.
 
 == Changelog ==
+
+= 1.0.7 =
+* Fixed blank/broken frontend after `.wpress` restore: All-in-One WP Migration intentionally exports `stylesheet` and `template` in `database.sql` as empty strings (`''`) and `active_plugins` as `a:0:{}` while storing the real theme at the top level of `package.json` (`$package['Stylesheet']` / `$package['Template']`), NOT under `WordPress.Stylesheet`! Reading only `WordPress.Stylesheet` left the restored site with an empty `stylesheet` option (`''` -> completely blank white screen).
+* Added automatic theme recovery fallback: if `stylesheet` is ever empty or missing in a backup, auto-discovers the restored theme from `theme_mods_*` options and `wp-content/themes/` (including child-theme `Template:` parent detection from `style.css`).
+* Fixed `.wpress` database prefix & usermeta capability migration when `$old_prefix` differs or when `SERVMASK_PREFIX_` (`SERVMASK_PREFIX_mainsite_`, `SERVMASK_PREFIX_basesite_`) is used without `*_user_roles`.
+* Added `www` / non-`www` URL inversion, `InternalSiteURL` / `InternalHomeURL`, and custom `UploadsURL` replacement (matching All-in-One WP Migration) so hardcoded Elementor, Gutenberg, and media URLs never break.
+* Added complete Elementor postmeta CSS cache invalidation (`_elementor_css`, `_elementor_element_cache`, `_elementor_page_assets`), automatic deactivation of SSL-forcer / login-hider plugins (`really-simple-ssl`, `wps-hide-login`, etc.) on non-HTTPS destinations, and hard `.htaccess` permalink rule flushing (`flush_rewrite_rules( true )`).
 
 = 1.0.6 =
 * Fixed `Invalid .wpress archive header` error on modern All-in-One WP Migration `.wpress` v2 backups: added full `.wpress` v2 format support (`4088`-byte prefix + `8`-byte per-file CRC32 at offset `4369`, and v2 EOF block `a255(\0) + a14(size) + a4100(\0) + a8(crc32)`).
