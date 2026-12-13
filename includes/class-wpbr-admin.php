@@ -640,6 +640,21 @@ class WPBR_Admin {
 								</div>
 							</details>
 
+							<!-- Google Drive public share link -->
+							<details class="wpbr-accordion wpbr-mt-18">
+								<summary>
+									<span class="wpbr-accordion-title"><span class="dashicons dashicons-cloud" aria-hidden="true"></span><?php esc_html_e( 'Restore from Google Drive link', 'wpbr' ); ?></span>
+									<span class="wpbr-accordion-hint"><?php esc_html_e( 'Public links', 'wpbr' ); ?></span>
+								</summary>
+								<div class="wpbr-accordion-body">
+									<p class="wpbr-help-text"><?php esc_html_e( 'Paste a Google Drive file share link. Set General access to “Anyone with the link” as Viewer. The backup downloads directly to this server before restore; private files and Drive folders are not supported.', 'wpbr' ); ?></p>
+									<div class="wpbr-server-path-row">
+										<input type="url" id="wpbr-google-drive-url" class="wpbr-input" placeholder="https://drive.google.com/file/d/.../view">
+										<button type="button" id="wpbr-google-drive-import-btn" class="wpbr-btn wpbr-btn-secondary"><?php esc_html_e( 'Download & Inspect', 'wpbr' ); ?></button>
+									</div>
+								</div>
+							</details>
+
 							<!-- Upload / Restore Live Progress -->
 							<div id="wpbr-import-progress-wrap" class="wpbr-progress-box" hidden>
 								<div class="wpbr-stepper" id="wpbr-import-stepper" aria-hidden="true">

@@ -700,6 +700,34 @@
 			});
 		}
 
+		// Google Drive public share link -> server-side download and preflight
+		const driveImportBtn = qs('#wpbr-google-drive-import-btn');
+		const driveUrlInput = qs('#wpbr-google-drive-url');
+		if (driveImportBtn && driveUrlInput) {
+			driveImportBtn.addEventListener('click', async () => {
+				const driveUrl = driveUrlInput.value.trim();
+				if (!driveUrl) {
+					showToast('Paste a Google Drive share link first.', 'error');
+					return;
+				}
+				if (state.busy) return;
+				hideToast();
+				state.busy = true;
+				driveImportBtn.disabled = true;
+				driveImportBtn.textContent = 'Downloading from Google Drive...';
+				try {
+					const res = await ajaxPost('wpbr_import_prepare_google_drive', { drive_url: driveUrl });
+					if (res && res.preflight) openPreflightModal(res.preflight);
+				} catch (err) {
+					showToast(err.message || wpbrData.i18n.unexpectedError, 'error');
+				} finally {
+					state.busy = false;
+					driveImportBtn.disabled = false;
+					driveImportBtn.textContent = 'Download & Inspect';
+				}
+			});
+		}
+
 		// Cancel active upload or restore
 		if (cancelImportBtn) {
 			cancelImportBtn.addEventListener('click', async () => {

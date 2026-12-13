@@ -301,6 +301,85 @@ class WPBR_Importer {
 	}
 
 	/**
+	 * Download and inspect a publicly shared Google Drive backup.
+	 * Accepts standard drive.google.com/file/d/{id}/view and open?id={id} links only.
+	 *
+	 * @param string $share_url Public Google Drive share URL.
+	 * @return array|WP_Error Preflight summary.
+	 */
+	public static function prepare_from_google_drive_url( $share_url ) {
+		$share_url = trim( (string) $share_url );
+		$parts    = wp_parse_url( $share_url );
+		$host     = isset( $parts['host'] ) ? strtolower( $parts['host'] ) : '';
+		if ( ! in_array( $host, array( 'drive.google.com', 'docs.google.com' ), true ) || ( isset( $parts['scheme'] ) && 'https' !== strtolower( $parts['scheme'] ) ) ) {
+			return new WP_Error( 'wpbr_invalid_drive_link', __( 'Enter an HTTPS Google Drive share link (drive.google.com or docs.google.com).', 'wpbr' ) );
+		}
+
+		$file_id = '';
+		if ( ! empty( $parts['path'] ) && preg_match( '#/file/d/([A-Za-z0-9_-]+)#', $parts['path'], $match ) ) {
+			$file_id = $match[1];
+		} elseif ( ! empty( $parts['query'] ) ) {
+			parse_str( $parts['query'], $query );
+			if ( ! empty( $query['id'] ) && preg_match( '/^[A-Za-z0-9_-]+$/', $query['id'] ) ) {
+				$file_id = $query['id'];
+			}
+		}
+		if ( '' === $file_id ) {
+			return new WP_Error( 'wpbr_invalid_drive_link', __( 'Could not find a file ID in that Google Drive link. Use a file share link, not a folder link.', 'wpbr' ) );
+		}
+
+		if ( ! function_exists( 'download_url' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+		}
+		$download_url = 'https://drive.google.com/uc?export=download&id=' . rawurlencode( $file_id );
+		$tmp_path     = download_url( $download_url, 300 );
+		if ( is_wp_error( $tmp_path ) ) {
+			return new WP_Error( 'wpbr_drive_download_failed', sprintf( __( 'Could not download this Google Drive file: %s. Make sure sharing is set to “Anyone with the link”.', 'wpbr' ), $tmp_path->get_error_message() ) );
+		}
+
+		$size = filesize( $tmp_path );
+		if ( false === $size || $size < 4 ) {
+			wp_delete_file( $tmp_path );
+			return new WP_Error( 'wpbr_drive_empty', __( 'Google Drive returned an empty file. Check that the link is public and points directly to a .zip or .wpress backup.', 'wpbr' ) );
+		}
+		$dir_ok = WPBR_FS::ensure_backups_dir();
+		if ( is_wp_error( $dir_ok ) ) {
+			wp_delete_file( $tmp_path );
+			return $dir_ok;
+		}
+		$filename = 'google-drive-backup-' . gmdate( 'Ymd-His' ) . '.zip';
+		$dest     = WPBR_FS::get_backups_dir() . '/' . $filename;
+		if ( ! @rename( $tmp_path, $dest ) ) {
+			wp_delete_file( $tmp_path );
+			return new WP_Error( 'wpbr_drive_save_failed', __( 'Could not save the downloaded backup in the protected backups folder.', 'wpbr' ) );
+		}
+
+		// Detect archive format from content; Google Drive share links do not preserve the original filename.
+		$fp  = fopen( $dest, 'rb' );
+		$head = $fp ? fread( $fp, 8 ) : '';
+		if ( $fp ) {
+			fclose( $fp );
+		}
+		if ( "PK\003\004" !== substr( $head, 0, 4 ) ) {
+			// Non-ZIP payloads are inspected as .wpress; the archive inspector performs strict format validation.
+			$new_dest = substr( $dest, 0, -4 ) . '.wpress';
+			$filename = substr( $filename, 0, -4 ) . '.wpress';
+			if ( ! @rename( $dest, $new_dest ) ) {
+				wp_delete_file( $dest );
+				return new WP_Error( 'wpbr_drive_save_failed', __( 'Could not finalize the downloaded backup file.', 'wpbr' ) );
+			}
+			$dest = $new_dest;
+		}
+
+		$result = self::prepare_from_path( $dest );
+		if ( is_wp_error( $result ) ) {
+			wp_delete_file( $dest );
+			return $result;
+		}
+		return $result;
+	}
+
+	/**
 	 * Inspect a `.zip` or `.wpress` archive on disk and create a `preflight` restore job waiting for user confirmation.
 	 *
 	 * @param string $archive_path Absolute path to `.zip` or `.wpress` file.
