@@ -32,6 +32,7 @@ class WPBR_Ajax {
 			'upload_cancel',
 			'import_prepare_backup',
 			'import_prepare_server',
+			'import_prepare_google_drive',
 			'import_step',
 			'import_cancel',
 			'backups_list',
@@ -241,6 +242,19 @@ class WPBR_Ajax {
 		}
 
 		self::respond( array( 'preflight' => $preflight ) );
+	}
+
+	/**
+	 * Download and inspect a publicly shared Google Drive backup.
+	 */
+	public static function import_prepare_google_drive() {
+		self::verify_request();
+		$link     = isset( $_POST['drive_url'] ) ? esc_url_raw( wp_unslash( $_POST['drive_url'] ) ) : '';
+		$result   = WPBR_Importer::prepare_from_google_drive_url( $link );
+		if ( is_wp_error( $result ) ) {
+			self::respond( $result );
+		}
+		self::respond( array( 'preflight' => $result ) );
 	}
 
 	/**

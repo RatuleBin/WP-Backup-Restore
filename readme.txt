@@ -4,7 +4,7 @@ Tags: migration, backup, restore, export, import, move site
 Requires at least: 5.2
 Tested up to: 6.8
 Requires PHP: 7.2
-Stable tag: 1.0.7
+Stable tag: 1.0.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -89,6 +89,9 @@ Exports are created as a standard `.zip` file containing a `manifest.json`, a `d
 The importer also supports **`.wpress`** backups (All-in-One WP Migration format) for easy migration from AIO WP Migration.
 
 == Changelog ==
+
+= 1.0.8 =
+* Added restore directly from publicly shared Google Drive file links (Anyone with the link). Downloads the backup server-side, verifies it through the existing archive inspector, and presents the standard restore confirmation. Private Drive files and folders are not supported.
 
 = 1.0.7 =
 * Fixed blank/broken frontend after `.wpress` restore: All-in-One WP Migration intentionally exports `stylesheet` and `template` in `database.sql` as empty strings (`''`) and `active_plugins` as `a:0:{}` while storing the real theme at the top level of `package.json` (`$package['Stylesheet']` / `$package['Template']`), NOT under `WordPress.Stylesheet`! Reading only `WordPress.Stylesheet` left the restored site with an empty `stylesheet` option (`''` -> completely blank white screen).
