@@ -152,15 +152,23 @@ class WPBR_Backups {
 		if ( false === $clean ) {
 			return '';
 		}
-		return wp_nonce_url(
-			add_query_arg(
-				array(
-					'action' => 'wpbr_download_backup',
-					'file'   => rawurlencode( $clean ),
-				),
-				admin_url( 'admin-post.php' )
+
+		/*
+		 * Return a RAW URL (no HTML entities). wp_nonce_url() is intentionally not
+		 * used here: it returns esc_html()-escaped output ("&" -> "&amp;"), which
+		 * is only safe when echoed straight into HTML. This URL is also consumed
+		 * by JavaScript (assigned to href / embedded via innerHTML), where the
+		 * literal "&amp;" becomes the query-string separator and PHP then never
+		 * parses the "file" parameter — producing "Invalid backup filename." on
+		 * download. Callers must escape when rendering (e.g. esc_url()).
+		 */
+		return add_query_arg(
+			array(
+				'action'   => 'wpbr_download_backup',
+				'file'     => rawurlencode( $clean ),
+				'_wpnonce' => wp_create_nonce( 'wpbr_download_' . $clean ),
 			),
-			'wpbr_download_' . $clean
+			admin_url( 'admin-post.php' )
 		);
 	}
 
@@ -173,8 +181,15 @@ class WPBR_Backups {
 			wp_die( esc_html__( 'You do not have permission to download backups.', 'wpbr' ), 403 );
 		}
 
-			// Decode URL-encoded `%` sequences safely before sanitizing.
-			$raw_file = isset( $_GET['file'] ) ? sanitize_text_field( rawurldecode( wp_unslash( $_GET['file'] ) ) ) : '';
+		/*
+		 * `get_download_url()` rawurlencode()s the filename once and PHP already
+		 * URL-decodes query parameters, so this value is the exact on-disk name.
+		 * Do NOT rawurldecode() or otherwise transform it here (an extra decode
+		 * corrupts names containing literal "%" sequences; sanitize_text_field()
+		 * collapses whitespace and strips markup). Validation below plus the
+		 * realpath containment check in resolve_backup_file() keep it safe.
+		 */
+		$raw_file = isset( $_GET['file'] ) ? wp_unslash( $_GET['file'] ) : '';
 		$clean    = WPBR_Util::sanitize_backup_filename( $raw_file );
 		if ( false === $clean ) {
 			wp_die( esc_html__( 'Invalid backup filename.', 'wpbr' ), 400 );
@@ -217,7 +232,9 @@ class WPBR_Backups {
 		nocache_headers();
 		header( 'Accept-Ranges: bytes' );
 		header( 'Content-Type: ' . $mime );
-		header( 'Content-Disposition: attachment; filename="' . str_replace( '"', '', $clean ) . '"' );
+		// RFC 6266/5987: ASCII fallback plus UTF-8 encoded original filename.
+		$ascii_name = preg_replace( '/[^\x20-\x7E]/', '_', str_replace( array( '"', '\\' ), '', $clean ) );
+		header( "Content-Disposition: attachment; filename=\"{$ascii_name}\"; filename*=UTF-8''" . rawurlencode( $clean ) );
 		header( 'X-Content-Type-Options: nosniff' );
 
 		if ( isset( $_SERVER['HTTP_RANGE'] ) && $size > 0 ) {

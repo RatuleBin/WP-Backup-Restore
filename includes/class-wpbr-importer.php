@@ -28,7 +28,7 @@ class WPBR_Importer {
 			return $dir_ok;
 		}
 
-		$clean_name = WPBR_Util::sanitize_backup_filename( $original_name );
+		$clean_name = WPBR_Util::sanitize_backup_filename_for_storage( $original_name );
 		if ( false === $clean_name ) {
 			return new WP_Error(
 				'wpbr_invalid_extension',
