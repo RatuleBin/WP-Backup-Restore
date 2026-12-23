@@ -15,9 +15,49 @@ Export, import, backup, and migrate your entire WordPress site — database, med
 
 ## Installation
 
-1. Copy the `wp-backup-restore` directory into `/wp-content/plugins/` (or upload the plugin ZIP via **Plugins → Add New → Upload Plugin**).
-2. Activate **WP Backup & Restore** in **Plugins**.
-3. Open **WP Backup & Restore** in the WordPress admin menu.
+> ⚠️ **This is a plugin, NOT a theme.** Do **not** install it via
+> **Appearance → Themes → Add New → Upload Theme** — WordPress will reject it
+> with *"The theme is missing the `style.css` stylesheet"*, because themes
+> require a `style.css` with a `Theme Name:` header and this package has none
+> (by design). Always install it via **Plugins → Add New → Upload Plugin**.
+
+### Option A — Upload the plugin ZIP (recommended)
+
+1. Get a plugin ZIP — either the `wp-backup-restore.zip` release asset, or
+   build one yourself (see [Building a plugin ZIP](#building-a-plugin-zip)).
+   > **GitHub "Download ZIP" note:** `WP-Backup-Restore-main.zip` downloaded
+   > from **Code → Download ZIP** also works, but upload it via **Plugins**
+   > (not Themes). WordPress will install it into
+   > `wp-content/plugins/WP-Backup-Restore-main/` and detect
+   > `wp-backup-restore.php` inside it. The folder name does not need to be
+   > exactly `wp-backup-restore`.
+2. In wp-admin go to **Plugins → Add New → Upload Plugin → Choose File**,
+   select the ZIP, and click **Install Now**.
+3. Click **Activate Plugin**.
+4. Open **WP Backup & Restore** in the WordPress admin menu.
+
+### Option B — Manual / FTP install
+
+1. Unzip the package on your computer.
+2. Copy the extracted folder (containing `wp-backup-restore.php`) to
+   `/wp-content/plugins/` on your server, e.g. via FTP/SFTP:
+   `/wp-content/plugins/wp-backup-restore/wp-backup-restore.php`.
+3. Activate **WP Backup & Restore** in **Plugins**.
+4. Open **WP Backup & Restore** in the WordPress admin menu.
+
+### Building a plugin ZIP
+
+Run the included script from the repository root:
+
+```bash
+bash bin/build-plugin-zip.sh
+# → creates build/wp-backup-restore.zip
+```
+
+The script packages only the plugin files under a single top-level
+`wp-backup-restore/` folder (the layout WordPress expects for plugin uploads),
+excluding `.git`, CI config, and build output. Upload the resulting
+`build/wp-backup-restore.zip` via **Plugins → Add New → Upload Plugin**.
 
 ## WP-CLI Usage
 
