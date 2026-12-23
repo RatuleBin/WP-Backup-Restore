@@ -1,0 +1,8 @@
+# Build output from bin/build-plugin-zip.sh
+/build/
+
+# Common WordPress/plugin artifacts
+/node_modules/
+/.cache/
+*.log
+.DS_Store

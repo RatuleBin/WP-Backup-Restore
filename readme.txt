@@ -32,7 +32,9 @@ WP Backup & Restore is an all-in-one WordPress migration and backup plugin. Expo
 
 == Installation ==
 
-1. Upload the `wp-backup-restore` folder to `/wp-content/plugins/` or install the ZIP via **Plugins > Add New > Upload Plugin**.
+IMPORTANT: This is a plugin, NOT a theme. Do NOT install it via Appearance > Themes > Add New > Upload Theme. WordPress will reject it with "The theme is missing the style.css stylesheet" because themes require a style.css with a Theme Name header and this package has none (by design). Always install it via Plugins > Add New > Upload Plugin.
+
+1. Install the ZIP via Plugins > Add New > Upload Plugin > Choose File > Install Now. (A GitHub "Download ZIP" file such as WP-Backup-Restore-main.zip also works when uploaded this way; WordPress installs it into wp-content/plugins/WP-Backup-Restore-main/ and detects wp-backup-restore.php inside it.) Alternatively, upload the `wp-backup-restore` folder to `/wp-content/plugins/` via FTP/SFTP.
 2. Activate the plugin through the **Plugins** menu.
 3. Go to **WP Backup & Restore** in the admin sidebar.
 
