@@ -103,13 +103,68 @@ class WPBR_Util {
 	}
 
 	/**
-	 * Sanitize backup filename ensuring only basename and allowed extensions (.zip or .wpress).
+	 * Validate a backup filename.
+	 *
+	 * Returns the bare basename unchanged when it is a safe, supported backup
+	 * file (a `.zip` or `.wpress` file with no path traversal / NUL bytes),
+	 * or `false` otherwise.
+	 *
+	 * IMPORTANT: This method deliberately does NOT rewrite the filename. The
+	 * name returned here MUST match the real file on disk so that listings,
+	 * download URLs, and filesystem resolution all stay consistent. Backups
+	 * created by other plugins or uploaded via FTP/SFTP often contain spaces,
+	 * parentheses, `@`, etc.; rejecting or transforming those names here would
+	 * make the file unresolvable and surface "Invalid backup filename" errors.
+	 *
+	 * Use {@see sanitize_backup_filename_for_storage()} when generating a clean
+	 * name for a brand-new upload.
 	 *
 	 * @param string $filename Raw filename.
 	 * @return string|false
 	 */
 	public static function sanitize_backup_filename( $filename ) {
-		$filename = basename( str_replace( '\\', '/', (string) $filename ) );
+		$filename = (string) $filename;
+
+		// Reject empty input, NUL bytes, and control characters (header safety).
+		if ( '' === $filename || preg_match( '/[\x00-\x1F\x7F]/', $filename ) ) {
+			return false;
+		}
+
+		// Reduce to a bare basename so directory separators can't sneak in.
+		$filename = basename( str_replace( '\\', '/', $filename ) );
+		$filename = trim( $filename );
+
+		if ( '' === $filename ) {
+			return false;
+		}
+
+		// Only .zip and .wpress backups are supported.
+		$lower = strtolower( $filename );
+		if ( ! self::ends_with( $lower, '.zip' ) && ! self::ends_with( $lower, '.wpress' ) ) {
+			return false;
+		}
+
+		return $filename;
+	}
+
+	/**
+	 * Produce a filesystem-safe backup filename for STORING a new upload.
+	 *
+	 * Unlike {@see sanitize_backup_filename()} (which only validates an existing
+	 * file), this rewrites unsupported characters to `-` so uploads get a clean,
+	 * portable name while keeping the original `.zip` / `.wpress` extension.
+	 *
+	 * @param string $filename Raw upload filename.
+	 * @return string|false
+	 */
+	public static function sanitize_backup_filename_for_storage( $filename ) {
+		$filename = (string) $filename;
+
+		if ( '' === $filename || false !== strpos( $filename, "\0" ) ) {
+			return false;
+		}
+
+		$filename = basename( str_replace( '\\', '/', $filename ) );
 		$filename = preg_replace( '/[^A-Za-z0-9._-]/', '-', $filename );
 		$filename = trim( $filename, '.-' );
 

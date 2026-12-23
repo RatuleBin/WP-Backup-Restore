@@ -4,7 +4,7 @@ Tags: migration, backup, restore, export, import, move site
 Requires at least: 5.2
 Tested up to: 6.8
 Requires PHP: 7.2
-Stable tag: 1.0.8
+Stable tag: 1.0.9
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -91,6 +91,11 @@ Exports are created as a standard `.zip` file containing a `manifest.json`, a `d
 The importer also supports **`.wpress`** backups (All-in-One WP Migration format) for easy migration from AIO WP Migration.
 
 == Changelog ==
+
+= 1.0.9 =
+* Fixed "Invalid backup filename." when downloading a backup: the download URL was built with `wp_nonce_url()`, which returns HTML-escaped output (`&` → `&amp;`). When the URL was used from JavaScript (the post-export Download button and search-refreshed backup rows), the literal `&amp;` became the query-string separator, PHP never saw the `file` parameter, and the request was rejected. Download URLs are now plain (escaped at render time) and work from both PHP-rendered links and JavaScript.
+* Backup files with spaces, parentheses, or non-ASCII characters in their names (e.g. backups from other plugins or uploaded via FTP/SFTP) are now listed and downloadable. Filename validation no longer rewrites the name — it must match the real file on disk; new uploads still get a clean, portable stored name.
+* Download requests no longer double URL-decode the filename (which corrupted names containing literal `%` sequences), and `Content-Disposition` now sends an RFC 6266 UTF-8 filename.
 
 = 1.0.8 =
 * Added restore directly from publicly shared Google Drive file links (Anyone with the link). Downloads the backup server-side, verifies it through the existing archive inspector, and presents the standard restore confirmation. Private Drive files and folders are not supported.

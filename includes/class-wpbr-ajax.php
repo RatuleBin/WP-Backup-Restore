@@ -141,7 +141,10 @@ class WPBR_Ajax {
 	public static function upload_init() {
 		self::verify_request();
 
-		$filename   = isset( $_POST['filename'] ) ? sanitize_text_field( wp_unslash( $_POST['filename'] ) ) : '';
+		// Pass the filename through unchanged (no sanitize_text_field: it collapses
+		// whitespace and strips markup, corrupting legitimate backup filenames);
+		// WPBR_Util::sanitize_backup_filename() validates it downstream.
+		$filename   = isset( $_POST['filename'] ) ? wp_unslash( $_POST['filename'] ) : '';
 		$total_size = isset( $_POST['total_size'] ) ? (int) $_POST['total_size'] : 0;
 		$store_only = ! empty( $_POST['store_only'] );
 
@@ -206,7 +209,7 @@ class WPBR_Ajax {
 	public static function import_prepare_backup() {
 		self::verify_request();
 
-		$filename = isset( $_POST['filename'] ) ? sanitize_text_field( wp_unslash( $_POST['filename'] ) ) : '';
+		$filename = isset( $_POST['filename'] ) ? wp_unslash( $_POST['filename'] ) : '';
 		$resolved = WPBR_Backups::resolve_backup_file( $filename );
 		if ( is_wp_error( $resolved ) ) {
 			self::respond( $resolved );
@@ -305,7 +308,7 @@ class WPBR_Ajax {
 	public static function backups_delete() {
 		self::verify_request();
 
-		$filename = isset( $_POST['filename'] ) ? sanitize_text_field( wp_unslash( $_POST['filename'] ) ) : '';
+		$filename = isset( $_POST['filename'] ) ? wp_unslash( $_POST['filename'] ) : '';
 		$deleted  = WPBR_Backups::delete_backup( $filename );
 		if ( is_wp_error( $deleted ) ) {
 			self::respond( $deleted );

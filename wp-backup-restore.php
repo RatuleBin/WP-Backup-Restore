@@ -3,7 +3,7 @@
  * Plugin Name:       WP Backup & Restore
  * Plugin URI:        https://example.com/wp-backup-restore
  * Description:       Export, import, backup, and migrate your entire WordPress site — database, media, themes, and plugins — in a single click. No size limits.
- * Version:           1.0.8
+ * Version:           1.0.9
  * Author:            WP Backup & Restore
  * Author URI:        https://example.com
  * License:           GPL-2.0-or-later
